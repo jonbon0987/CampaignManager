@@ -15,7 +15,7 @@
 // --------------- Proposal actions (stored in chronicle_proposals.action) ---------------
 
 export type EntityKind = 'pc' | 'npc' | 'location' | 'faction' | 'lore' | 'hook';
-export type SessionField = 'summary' | 'combats' | 'loot_rewards' | 'hooks_notes' | 'dm_notes';
+export type SessionField = 'title' | 'summary' | 'combats' | 'loot_rewards' | 'hooks_notes' | 'dm_notes';
 export type ChronicleGroup = 'session' | 'pcs' | 'npcs' | 'locations' | 'lore' | 'factions' | 'threads' | 'loot';
 
 /** The chronicle is written in three parts; one can fail (a busy AI) and be filled in later. */
@@ -99,6 +99,7 @@ export function formatTranscript(lines: TranscriptLine[]): string {
 interface Sourced { source_line?: number | null; confidence?: number | null; reasoning?: string | null }
 
 export type ChronicleItem =
+  | ({ kind: 'title'; text: string } & Sourced)
   | ({ kind: 'summary'; text: string } & Sourced)
   | ({ kind: 'combats'; text: string } & Sourced)
   | ({ kind: 'loot'; text: string } & Sourced)
@@ -120,6 +121,8 @@ export type KnownIds = Record<EntityKind, Set<string>>;
 
 const GROUP_ORDER: ChronicleGroup[] = ['session', 'pcs', 'npcs', 'locations', 'lore', 'factions', 'threads', 'loot'];
 const QUOTE_MAX = 300;
+/** A session title's cap (LIMIT.NAME in lib/fieldLimits, which this file can't import). */
+export const TITLE_MAX = 120;
 const THREAD_STATES = new Set(['seed', 'active', 'cold', 'resolved']);
 const NPC_STATUSES = new Set(['active', 'deceased', 'unknown']);
 const HOOK_CATEGORIES = new Set(['main_plot', 'side_quest', 'character_arc', 'faction']);
@@ -174,6 +177,17 @@ function threadMoves(
 }
 const orNull = (v: unknown): string | null => clean(v) || null;
 
+/** A proposed title as one plain line: no quotes around it, no full stop, no "Session 4:" in front. */
+export function cleanTitle(v: unknown): string {
+  const t = clean(v).split('\n')[0]
+    .replace(/^#+\s*/, '')
+    .replace(/^session\s*#?\d+\s*[:—–-]\s*/i, '')
+    .replace(/^["“*_]+|["”*_]+$/g, '')
+    .replace(/\.$/, '')
+    .trim();
+  return t.length > TITLE_MAX ? t.slice(0, TITLE_MAX).replace(/\s+\S*$/, '') : t;
+}
+
 export function normalizeConfidence(raw: unknown): number {
   if (raw == null || raw === '') return 0.7;
   const n = typeof raw === 'number' ? raw : Number(raw);
@@ -217,6 +231,8 @@ export function itemsToProposals(
     pcNames: Map<string, string>;
     /** Current field values of existing entities, by id — a change to the value it already has is dropped. */
     current?: Map<string, Record<string, unknown>>;
+    /** The session already has a title: a proposed one is dropped, so the DM's own is never replaced. */
+    sessionTitled?: boolean;
   },
 ): ProposalDraft[] {
   const drafts: Omit<ProposalDraft, 'sort_order'>[] = [];
@@ -267,6 +283,13 @@ export function itemsToProposals(
     if (!raw || typeof raw !== 'object') continue;
     const it = raw as ChronicleItem;
     switch (it.kind) {
+      case 'title': {
+        // One title, and only for a session that hasn't got one.
+        const text = cleanTitle(it.text);
+        if (ctx.sessionTitled || !text || drafts.some(d => d.action.kind === 'session' && d.action.field === 'title')) break;
+        session('title', 'session', { ...it, text });
+        break;
+      }
       case 'summary': session('summary', 'session', it); break;
       case 'combats': session('combats', 'session', it); break;
       case 'left_open': session('hooks_notes', 'session', it); break;
@@ -344,11 +367,13 @@ export function itemsToProposals(
     }
   }
 
-  // Stable order: by group, then by when it happened in the session.
+  // Stable order: by group (the title heading its own), then by when it happened in the session.
+  const isTitle = (d: Omit<ProposalDraft, 'sort_order'>) => (d.action.kind === 'session' && d.action.field === 'title' ? 0 : 1);
   return drafts
     .map((d, i) => ({ d, i }))
     .sort((a, b) =>
       GROUP_ORDER.indexOf(a.d.group_key) - GROUP_ORDER.indexOf(b.d.group_key)
+      || isTitle(a.d) - isTitle(b.d)
       || (a.d.source_ms ?? Infinity) - (b.d.source_ms ?? Infinity)
       || a.i - b.i)
     .map(({ d }, i) => ({ ...d, sort_order: i }));

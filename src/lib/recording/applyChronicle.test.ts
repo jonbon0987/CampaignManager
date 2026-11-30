@@ -68,6 +68,16 @@ describe('applyProposals', () => {
     expect(c.log[0].before).toEqual({ id: 's1', summary: 'DM notes from the night.' });
   });
 
+  it('sets a proposed title, and undo takes the session back to untitled', async () => {
+    const c = fakeCampaign();
+    const title: SessionFieldChange = { kind: 'session', session_id: 's1', field: 'title', value: 'The Bargain at the Gilded Eel', reasoning: '', confidence: 0.8 };
+    await applyProposals([proposal('p1', title)], c.writer);
+    expect(c.rows.get('s1')).toMatchObject({ title: 'The Bargain at the Gilded Eel', summary: 'DM notes from the night.' });
+    expect(c.log[0].before).toEqual({ id: 's1', title: null });
+    await undoApplied(c.log, c.writer);
+    expect(c.rows.get('s1')?.title).toBeNull();
+  });
+
   it('uses the DM’s edits over the original proposal', async () => {
     const c = fakeCampaign();
     const original = entity({ matched_id: 'npc-brenna', name: 'Brenna', set: { disposition: 'Hostile' } });

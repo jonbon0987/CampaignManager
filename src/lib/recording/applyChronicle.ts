@@ -84,9 +84,9 @@ export function entityPayload(a: EntityChange, existing: Record<string, unknown>
   return out;
 }
 
-/** Session fields add to what the DM already wrote rather than replacing it. */
+/** Session fields add to what the DM already wrote rather than replacing it; a title is set. */
 export function sessionValue(a: SessionFieldChange, session: Record<string, unknown>): string {
-  return joinText(session[a.field], a.value);
+  return a.field === 'title' ? a.value.trim() : joinText(session[a.field], a.value);
 }
 
 // --------------- Applying ---------------
@@ -115,7 +115,7 @@ export interface ApplyResult {
   failed: { id: string; message: string }[];
 }
 
-const SESSION_FIELDS: SessionField[] = ['summary', 'combats', 'loot_rewards', 'hooks_notes', 'dm_notes'];
+const SESSION_FIELDS: SessionField[] = ['title', 'summary', 'combats', 'loot_rewards', 'hooks_notes', 'dm_notes'];
 
 /** Applies accepted proposals in order. One failing doesn't stop the rest. */
 export async function applyProposals(proposals: ProposalLike[], w: ChronicleWriter, onProgress?: (done: number, total: number) => void): Promise<ApplyResult> {

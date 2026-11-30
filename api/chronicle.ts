@@ -59,8 +59,10 @@ interface Pass {
   items: Record<string, unknown>[];
 }
 
-function passes(settings: Settings): Pass[] {
+/** `titled`: the session already has a title, so none is asked for. */
+function passes(settings: Settings, titled: boolean): Pass[] {
   const session: Record<string, unknown>[] = [
+    ...(titled ? [] : [item('title', { text: text('A title for this session, as for a chapter of the story: 2–6 words naming the event, place or turn it will be remembered for (e.g. “The Bargain at the Gilded Eel”). Title case. Match the style of the campaign’s other session titles if it has any. Never “Session N”, no quotes. source_line: the moment it names.') }, ['text'])]),
     item('summary', { text: text('The recap of what happened in the story this session, in order. Past tense, third person, characters by name. Markdown paragraphs.') }, ['text']),
     item('combats', { text: text('Each fight: who fought what, notable moments, and how it ended.') }, ['text']),
     item('loot', { text: text('Items, gold and rewards gained, and who took them. Markdown list.') }, ['text']),
@@ -74,7 +76,7 @@ function passes(settings: Settings): Pass[] {
     {
       key: 'session',
       label: 'session & party',
-      focus: 'Write the session record: one summary item; a combats item only if there was a fight; a loot item only if something was gained; a left_open item; and one pc item for each player character who did something notable.'
+      focus: `Write the session record: ${titled ? '' : 'one title item; '}one summary item; a combats item only if there was a fight; a loot item only if something was gained; a left_open item; and one pc item for each player character who did something notable.`
         + (settings.asidesToDmNotes !== false ? ' Add a dm_asides item only if the DM made asides meant for themself.' : ''),
       items: session,
     },
@@ -249,11 +251,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const setDetail = (patch: Record<string, unknown>) => sb.from('session_recordings').update(patch).eq('id', recordingId);
 
   try {
-    const { lines, moments: momentText, pcs } = await loadTranscript(sb, recordingId, rec.campaign_id);
+    const [{ lines, moments: momentText, pcs }, { data: session }] = await Promise.all([
+      loadTranscript(sb, recordingId, rec.campaign_id),
+      sb.from('sessions').select('title').eq('id', rec.session_id).maybeSingle(),
+    ]);
+    // A session with no title yet gets one proposed; the DM's own is never replaced.
+    const titled = !!(session as { title: string | null } | null)?.title?.trim();
 
+    const all = passes(settings, titled);
     const missing: ChroniclePart[] = rec.settings?.chronicleMissing ?? [];
-    const toRun = body.missingOnly && missing.length ? passes(settings).filter(p => missing.includes(p.key)) : passes(settings);
-    const partial = toRun.length < passes(settings).length;
+    const toRun = body.missingOnly && missing.length ? all.filter(p => missing.includes(p.key)) : all;
+    const partial = toRun.length < all.length;
     await setDetail({ status_detail: partial ? `Writing ${partsLabel(toRun.map(p => p.key)).toLowerCase()}…` : 'Writing the chronicle…' });
 
     const provider = resolveProvider(body.provider);
@@ -285,6 +293,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       lines,
       known,
       current,
+      sessionTitled: titled,
       pcNames: new Map(pcs.map(p => [p.id, p.character_name])),
     });
 

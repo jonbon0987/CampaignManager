@@ -15,7 +15,7 @@ import {
   ChronicleAppliedLog, ChronicleProposals, RecordingTracks, SessionRecordings, TranscriptSegments,
 } from '../../lib/db';
 import type { ChronicleApplied, ChronicleProposal, RecordingTrack, SessionRecording, TranscriptSegment } from '../../lib/database.types';
-import type { ChronicleAction, ChronicleGroup, EntityKind, SessionField } from '../../lib/recording/chronicle';
+import { TITLE_MAX, type ChronicleAction, type ChronicleGroup, type EntityKind, type SessionField } from '../../lib/recording/chronicle';
 import { applyProposals, effectiveAction, MAIN_TEXT, retarget, undoApplied, type ProposalEdits } from '../../lib/recording/applyChronicle';
 import { useChronicleWriter } from '../../hooks/useChronicleWriter';
 import { useRecordingPlayer } from '../../hooks/useRecordingPlayer';
@@ -44,7 +44,7 @@ const GROUPS: { key: ChronicleGroup; label: string; glyph: string; color: string
 ];
 
 const SESSION_FIELD: Record<SessionField, string> = {
-  summary: 'Recap', combats: 'Combat summary', loot_rewards: 'Loot & rewards', hooks_notes: 'Left open for next time', dm_notes: 'DM notes',
+  title: 'Title', summary: 'Recap', combats: 'Combat summary', loot_rewards: 'Loot & rewards', hooks_notes: 'Left open for next time', dm_notes: 'DM notes',
 };
 const NOUN: Record<EntityKind, string> = { pc: 'player character', npc: 'NPC', location: 'location', faction: 'faction', lore: 'lore entry', hook: 'thread' };
 const SET_LABEL: Record<string, string> = { disposition: 'Attitude toward the party', status: 'Status', state: 'Thread state' };
@@ -105,6 +105,16 @@ function describe(a: ChronicleAction, lookup: Lookup, before?: Record<string, un
     const session = lookup.session(a.session_id);
     const current = ((before ?? session)?.[a.field] as string | null | undefined)?.trim();
     const label = SESSION_FIELD[a.field] ?? a.field;
+    if (a.field === 'title') {
+      // Proposed only for an untitled session; a title the DM has typed since is the one it would replace.
+      return {
+        glyph: '❧', color: entityKindColor.session, kindLabel: 'Session record',
+        name: `Session ${session?.session_number ?? '?'} — ${label}`,
+        tone: 'update',
+        note: current ? 'Replaces the current title' : 'Names the session',
+        changes: [{ label, before: current || null, after: a.value }],
+      };
+    }
     return {
       glyph: '❧', color: entityKindColor.session, kindLabel: 'Session record',
       name: `Session ${session?.session_number ?? '?'} — ${label}`,
@@ -177,7 +187,14 @@ function EditForm({ draft, setDraft, lookup, onCancel, onSave, saving }: {
   );
 
   let fields: React.ReactNode;
-  if (draft.kind === 'session') {
+  if (draft.kind === 'session' && draft.field === 'title') {
+    fields = (
+      <label className="flex flex-col">
+        <span className="as-ll">{SESSION_FIELD.title}</span>
+        <Input look="inline" value={draft.value} maxLength={TITLE_MAX} placeholder="Untitled session" onChange={e => setDraft({ ...draft, value: e.target.value })} />
+      </label>
+    );
+  } else if (draft.kind === 'session') {
     fields = area(draft.value, v => setDraft({ ...draft, value: v }), SESSION_FIELD[draft.field], 6);
   } else {
     const a = draft;
@@ -252,13 +269,15 @@ function EditForm({ draft, setDraft, lookup, onCancel, onSave, saving }: {
     );
   }
 
+  // A session field left blank would write nothing (or wipe a title): skip the change instead.
+  const blank = draft.kind === 'session' && !draft.value.trim();
   return (
     <div className="flex flex-col gap-3 chg-merge">
       {fields}
       <div className="flex flex-wrap gap-2 justify-end">
         <Button size="sm" variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button>
-        <Button size="sm" onClick={() => onSave(false)} disabled={saving}>Save edits</Button>
-        <Button size="sm" variant="primary" onClick={() => onSave(true)} disabled={saving}>Save &amp; accept</Button>
+        <Button size="sm" onClick={() => onSave(false)} disabled={saving || blank}>Save edits</Button>
+        <Button size="sm" variant="primary" onClick={() => onSave(true)} disabled={saving || blank}>Save &amp; accept</Button>
       </div>
     </div>
   );

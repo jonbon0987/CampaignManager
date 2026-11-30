@@ -29,7 +29,7 @@ import './session.css';
 
 const GLYPH: Record<EntityKind | 'session', string> = { session: '❧', pc: '❖', npc: '❦', location: '✦', faction: '◈', lore: '✦', hook: '✧' };
 const SESSION_FIELD: Record<string, string> = {
-  summary: 'Recap', combats: 'Combat summary', loot_rewards: 'Loot & rewards', hooks_notes: 'Left open for next time', dm_notes: 'DM notes',
+  title: 'Title', summary: 'Recap', combats: 'Combat summary', loot_rewards: 'Loot & rewards', hooks_notes: 'Left open for next time', dm_notes: 'DM notes',
 };
 
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
