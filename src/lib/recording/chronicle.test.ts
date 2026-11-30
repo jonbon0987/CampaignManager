@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { itemsToProposals, formatTranscript, normalizeConfidence, partsLabel, entityKey, mergeEntityChange, type KnownIds, type EntityChange, type SessionFieldChange } from './chronicle';
+import { itemsToProposals, formatTranscript, normalizeConfidence, partsLabel, entityKey, mergeEntityChange, cleanTitle, type KnownIds, type EntityChange, type SessionFieldChange } from './chronicle';
 
 const lines = [
   { start_ms: 1_000, speaker: 'DM', text: 'The rain hammers the docks as Brenna Coldwater steps out.' },
@@ -106,6 +106,41 @@ describe('itemsToProposals', () => {
 
   it('ignores junk items and entity items with nothing to say', () => {
     expect(run([null, 'text', { kind: 'unknown' }, { kind: 'faction', matched_id: 'fac-hand', name: 'The Grey Hand', learned: '' }])).toEqual([]);
+  });
+});
+
+describe('itemsToProposals — a title for an untitled session', () => {
+  const title = (text: string, source_line = 3) => ({ kind: 'title', text, source_line, confidence: 0.8 });
+  const fields = (out: ReturnType<typeof run>) => out.map(p => (p.action as SessionFieldChange).field);
+
+  it('proposes one title, heading the session record', () => {
+    const out = run([{ kind: 'summary', text: 'The party reached the docks.', source_line: 1 }, title('The Drowned Bell'), title('A second idea')]);
+    expect(fields(out)).toEqual(['title', 'summary']);
+    expect(out[0]).toMatchObject({ group_key: 'session', sort_order: 0, source_ms: 9_500, action: { session_id: 's1', value: 'The Drowned Bell' } });
+  });
+
+  it('never proposes one for a session that already has a title', () => {
+    const out = itemsToProposals([title('The Drowned Bell')], { sessionId: 's1', lines, known: known(), pcNames: new Map(), sessionTitled: true });
+    expect(out).toEqual([]);
+  });
+
+  it('drops a title with nothing left once it is cleaned up', () => {
+    expect(run([title('  ""  ')])).toEqual([]);
+  });
+});
+
+describe('cleanTitle', () => {
+  it('keeps one plain line: no quotes, heading marks, full stop or "Session 4:"', () => {
+    expect(cleanTitle('“The Drowned Bell.”')).toBe('The Drowned Bell');
+    expect(cleanTitle('Session 4: Ashes at Greywater')).toBe('Ashes at Greywater');
+    expect(cleanTitle('## **Ashes at Greywater**\nwith a second line')).toBe('Ashes at Greywater');
+    expect(cleanTitle("The Wolves' Den")).toBe("The Wolves' Den");
+  });
+
+  it('cuts a long title at a word, within the column’s limit', () => {
+    const long = cleanTitle(`The ${'very '.repeat(40)}long night`);
+    expect(long.length).toBeLessThanOrEqual(120);
+    expect(long.endsWith('very')).toBe(true);
   });
 });
 
