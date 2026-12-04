@@ -48,6 +48,22 @@ describe('the campaign book', () => {
     expect(pages.has('lore-lo1')).toBe(false);
     expect(pages.has('lore-lo9')).toBe(true);
   }, 30_000);
+
+  it('lays out a part that runs to many pages, and knows the page of each record in it', async () => {
+    // react-pdf re-lays the running foot's page number out on every page of a
+    // part; with a line height it compounded until about page 12 and failed
+    // with "unsupported number". And an anchor is told each page it passes
+    // through before the one it lands on, so the last one has to count.
+    const data = sampleCampaign();
+    const npc = data.tables.npcs[0];
+    data.tables.npcs = Array.from({ length: 60 }, (_, i) => ({ ...npc, id: `many-${i}`, name: `Person ${i}`, description: 'A long description. '.repeat(40) }));
+    const { out, pages } = await renderTwoPass(p => {
+      const ctx = makeCtx({ data, palette, fonts: BUILT_IN_FONTS, pages: p, title: 'T' });
+      return { ctx, doc: <CampaignBook ctx={ctx} sections={['cast']} /> };
+    }, renderToBuffer);
+    expect(pageCount(out)).toBeGreaterThan(20);
+    expect(pages.get('npc-many-59')).toBeGreaterThan(20);
+  }, 60_000);
 });
 
 describe('the adventure module', () => {
