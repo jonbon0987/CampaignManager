@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseMarkdown, pdfText } from './markdown';
+import { htmlText, parseMarkdown, pdfText } from './markdown';
 
 describe('pdfText', () => {
   it('writes arrows as words and keeps the punctuation the font has', () => {
@@ -25,5 +25,27 @@ describe('parseMarkdown', () => {
   it('reads tables', () => {
     const tree = parseMarkdown('| a | b |\n| - | - |\n| 1 | 2 |');
     expect(tree.children[0].type).toBe('table');
+  });
+});
+
+describe('dividers', () => {
+  it('reads each of the editor’s divider forms, and nothing else, as ···', () => {
+    for (const line of ['❦', '  ❦ · ❦ · ❦  ', '❦❦', '\t❦\t❦']) {
+      expect(JSON.stringify(parseMarkdown(`Before.\n\n${line}\n\nAfter.`))).toContain('"value":"···"');
+    }
+    expect(JSON.stringify(parseMarkdown('❦ and more'))).not.toContain('···');
+  });
+
+  it('is quick on a long line that is almost a divider', () => {
+    const start = performance.now();
+    parseMarkdown('❦' + '\t❦'.repeat(5000) + 'x');
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe('htmlText', () => {
+  it('leaves no tag behind, even one hidden inside another', () => {
+    expect(htmlText('<p>Hello <b>there</b></p>')).toBe('Hello there');
+    expect(htmlText('<scr<script>ipt>alert(1)</script>')).not.toMatch(/[<>]/);
   });
 });

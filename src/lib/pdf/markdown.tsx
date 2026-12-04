@@ -29,12 +29,21 @@ export function pdfText(text: string): string {
     .replace(/[ \t]{2,}/g, ' ');
 }
 
+/** A line of only ❦ marks (with spaces or · between them): the editor's divider. */
+const isDividerLine = (line: string) => {
+  const marks = line.replace(/[ \t\r·]/g, '');
+  return marks !== '' && [...marks].every(ch => ch === '❦');
+};
+
 /** The Markdown tree of a field, mentions already written as names. */
 export function parseMarkdown(md: string) {
   // The editor's ❦ dividers become ··· first, since the font can't draw ❦.
-  const text = refsToNames(md).replace(/^[ \t]*❦(?:[ \t]*·?[ \t]*❦)*[ \t]*$/gm, '···');
+  const text = refsToNames(md).split('\n').map(line => (isDividerLine(line) ? '···' : line)).join('\n');
   return fromMarkdown(pdfText(text), { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
 }
+
+/** The text of a block of raw HTML: its tags, and any < or > a tag leaves behind, removed. */
+export const htmlText = (html: string) => html.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').trim();
 
 /** True when a field has something to show. */
 export const hasText = (md: string | null | undefined): md is string => !!md && md.trim() !== '';
@@ -131,7 +140,7 @@ function block(n: RootContent, c: Ctx, tight: boolean, last: boolean): ReactNode
     case 'code': return <Text key={key} style={[s.code, s.para]}>{n.value}</Text>;
     case 'table': return table(n, c);
     case 'html': {
-      const text = n.value.replace(/<[^>]+>/g, '').trim();
+      const text = htmlText(n.value);
       return text ? <Text key={key} style={s.para}>{text}</Text> : null;
     }
     default:
