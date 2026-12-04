@@ -139,8 +139,8 @@ class Md {
 
 type Pics = Map<string, string>;
 
-/** Name lookups shared by every file. */
-function namesOf(data: CampaignExport) {
+/** Name lookups shared by every file (and by the PDF templates). */
+export function namesOf(data: CampaignExport) {
   const t = data.tables;
   const map = <T extends { id: string }>(rows: T[], name: (r: T) => string) => new Map(rows.map(r => [r.id, name(r)]));
   return {
@@ -156,10 +156,10 @@ function namesOf(data: CampaignExport) {
     statblock: map(t.monster_statblocks, s => s.name || 'Unnamed creature'),
   };
 }
-type Names = ReturnType<typeof namesOf>;
-const pick = (m: Map<string, string>, ids: (string | null | undefined)[] | null | undefined) =>
+export type Names = ReturnType<typeof namesOf>;
+export const pick = (m: Map<string, string>, ids: (string | null | undefined)[] | null | undefined) =>
   (ids ?? []).flatMap(id => (id && m.has(id) ? [m.get(id)!] : []));
-const byName = <T>(name: (r: T) => string) => (a: T, b: T) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base', numeric: true });
+export const byName = <T>(name: (r: T) => string) => (a: T, b: T) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base', numeric: true });
 
 function history(md: Md, entries: EntitySessionEntry[], names: Names) {
   md.list('History', entries.map(e => `${e.session_id ? `${names.session.get(e.session_id) ?? 'A session'}: ` : ''}${clean(e.text)}`));
@@ -277,8 +277,8 @@ function lore(data: CampaignExport): string {
   return md.toString();
 }
 
-const THREAD_STATES: [string, string][] = [['active', 'Active'], ['seed', 'Seeds'], ['cold', 'Gone cold'], ['resolved', 'Resolved']];
-const threadState = (h: Hook) => h.state ?? (h.is_active ? 'active' : 'resolved');
+export const THREAD_STATES: [string, string][] = [['active', 'Active'], ['seed', 'Seeds'], ['cold', 'Gone cold'], ['resolved', 'Resolved']];
+export const threadState = (h: Hook) => h.state ?? (h.is_active ? 'active' : 'resolved');
 
 function threads(data: CampaignExport, names: Names): string {
   const t = data.tables;
@@ -387,7 +387,7 @@ function transcriptFiles(data: CampaignExport, names: Names): Map<string, { path
   return out;
 }
 
-function parseCombatants(raw: unknown): EncounterCombatant[] {
+export function parseCombatants(raw: unknown): EncounterCombatant[] {
   try {
     const v = typeof raw === 'string' ? JSON.parse(raw) : raw;
     return Array.isArray(v) ? v.filter(c => c && typeof c === 'object') : [];

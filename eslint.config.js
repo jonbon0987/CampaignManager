@@ -99,6 +99,14 @@ export default defineConfig([
     rules: { 'react-refresh/only-export-components': 'off' },
   },
 
+  // The PDF templates are react-pdf documents: they are laid out into a file
+  // when someone exports, never mounted in the page, so Fast Refresh doesn't
+  // apply, and each template file keeps its helpers beside its components.
+  {
+    files: ['src/lib/pdf/**/*.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+
   // ─── Guardrails for feature code ──────────────────────────────────────────
   // Everything outside the ui/ primitives.
   //

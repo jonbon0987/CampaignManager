@@ -14,6 +14,9 @@
     },
     "api/player-recap.ts": {
       "maxDuration": 300
+    },
+    "api/module-book.ts": {
+      "maxDuration": 300
     }
   },
   "rewrites": [
