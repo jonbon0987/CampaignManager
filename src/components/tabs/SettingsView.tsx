@@ -198,7 +198,7 @@ export default function SettingsView() {
             <section className="cm-section">
               <div className="cm-section-head">
                 <span className="cm-section-rule" />
-                <span className="cm-section-title">Backup</span>
+                <span className="cm-section-title">Export</span>
                 <span className="cm-section-rule" />
               </div>
               <ExportCampaignPanel />

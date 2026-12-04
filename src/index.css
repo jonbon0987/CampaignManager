@@ -117,12 +117,15 @@
   --z-toast:   500;
   /* Breakpoints can't be custom properties inside @media, so by convention:
      640px phone · 900px narrow · 1240px wide. */
-  /* Paper for printing (the prep sheet): dark ink on white */
+  /* Paper for printing (the prep sheet and the PDF books): dark ink on white */
   --print-paper:  #ffffff;
   --print-ink:    #1b1712;
   --print-ink-2:  #5a5144;
   --print-rule:   #cfc5b3;
   --print-accent: #7a5c14;
+  /* The PDF books' boxes: read-aloud, stat blocks, sidebars */
+  --print-tint:   #f5efe2;
+  --print-tint-2: #ebe2cf;
 }
 
 body {
@@ -3306,6 +3309,17 @@ body.is-resizing-rail, body.is-resizing-rail * { cursor: col-resize; user-select
 .ex-status { font-size: var(--fs-sm); color: var(--ink-3); }
 .ex-warn { margin: 0; font-size: var(--fs-sm); color: var(--warn); }
 .ex-foot { display: flex; justify-content: flex-end; }
+.ex-set { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ex-set legend { padding: 0; margin-bottom: 8px; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .22em; text-transform: uppercase; color: var(--ink-3); }
+.ex-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+@media (max-width: 640px) { .ex-grid { grid-template-columns: 1fr; } }
+.ex-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.ex-options { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.ex-check { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-md); line-height: 1.35; color: var(--ink); cursor: pointer; }
+.ex-check input { margin-top: 3px; accent-color: var(--gold); }
+.ex-check small { display: block; font-size: var(--fs-sm); color: var(--ink-3); }
+.ex-check:has(input:disabled) { cursor: default; opacity: .7; }
+.ex-hint { margin: 0; font-size: var(--fs-sm); color: var(--ink-3); }
 
 /* ═══ Prep sheet (components/session/PrepSheet): a preview on screen, the sheet alone in print ═══ */
 .sp-top { display: flex; align-items: center; gap: 12px; }
