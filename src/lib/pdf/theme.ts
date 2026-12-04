@@ -81,7 +81,11 @@ export function makeStyles(p: PdfPalette, fonts: PdfFonts) {
       position: 'absolute', top: 26, left: MARGIN.x, right: MARGIN.x, flexDirection: 'row', justifyContent: 'space-between',
       borderBottomWidth: 0.5, borderBottomColor: p.rule, paddingBottom: 4, color: p.ink2, ...caps, fontWeight: 400,
     },
-    runFoot: { position: 'absolute', bottom: 26, left: 0, right: 0, textAlign: 'center', fontSize: SIZE.small, color: p.ink2 },
+    // No line height of its own, and none from the page: react-pdf (4.9) lays
+    // a fixed `render` text out again on every page, multiplying its line
+    // height by its font size each time, until a part a dozen pages long
+    // fails with "unsupported number". An empty value is left as it is.
+    runFoot: { position: 'absolute', bottom: 26, left: 0, right: 0, textAlign: 'center', fontSize: SIZE.small, color: p.ink2, lineHeight: '' },
 
     // Section openers
     eyebrow: { ...caps, color: p.accent, marginBottom: 4 },

@@ -27,7 +27,9 @@ export const facts = (parts: Part[]) =>
  * and links can jump to it. Draws nothing.
  */
 export function Anchor({ ctx, id }: { ctx: PdfCtx; id: string }) {
-  return <View id={id} render={({ pageNumber }) => { if (!ctx.found.has(id)) ctx.found.set(id, pageNumber); return null; }} />;
+  // react-pdf calls this for each page the anchor lands on while the text
+  // flows, ending with the page it stays on, so the last call is the one to keep.
+  return <View id={id} render={({ pageNumber }) => { ctx.found.set(id, pageNumber); return null; }} />;
 }
 
 /** A page of the book with its running head and page number; content flows onto as many pages as it needs. */
