@@ -42,8 +42,21 @@ export function parseMarkdown(md: string) {
   return fromMarkdown(pdfText(text), { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
 }
 
-/** The text of a block of raw HTML: its tags, and any < or > a tag leaves behind, removed. */
-export const htmlText = (html: string) => html.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').trim();
+/**
+ * The text of a block of raw HTML, read a character at a time: whatever lies
+ * between < and > is skipped, and no < or > is ever kept, so no tag, not even
+ * one hidden inside another, can come out.
+ */
+export function htmlText(html: string): string {
+  let out = '';
+  let inTag = false;
+  for (const ch of html) {
+    if (ch === '<') inTag = true;
+    else if (ch === '>') inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out.trim();
+}
 
 /** True when a field has something to show. */
 export const hasText = (md: string | null | undefined): md is string => !!md && md.trim() !== '';
