@@ -6,7 +6,7 @@ vi.mock('./db', () => ({ EntityImages: { signedUrls, upload } }));
 vi.mock('./apiClient', () => ({ authHeaders: async () => ({ 'Content-Type': 'application/json' }) }));
 
 import {
-  NO_WRITING, composePrompt, findPortraitSubjects, generatePicture, labelReferences, mentionedPeople, pictureBrief,
+  NO_WRITING, PICTURE_STYLES, REALISTIC_REFUSED, composePrompt, findPortraitSubjects, generatePicture, labelReferences, mentionedPeople, pictureBrief,
   picturePeople, plainText, type PicturePerson,
 } from './pictureGeneration';
 
@@ -30,10 +30,10 @@ describe('mentionedPeople', () => {
 });
 
 describe('pictureBrief', () => {
-  it('makes an NPC a painted portrait with their own portrait as the first reference', () => {
+  it('makes an NPC a realistic portrait with their own portrait as the first reference', () => {
     const b = pictureBrief({ kind: 'npc', record: { id: 'n1', name: 'Vex', role: 'fence', description: 'A wiry tiefling who owes @[Kutter](pc:p1) a favor.' } });
     expect(b).toEqual({
-      kind: 'npc', style: 'painted', shape: 'portrait', framing: 'close', selfId: 'n1',
+      kind: 'npc', style: 'realistic', shape: 'portrait', framing: 'close', selfId: 'n1',
       prompt: 'Portrait of Vex, fence. A wiry tiefling who owes Kutter a favor.',
       subjectIds: ['p1'],
     });
@@ -53,12 +53,12 @@ describe('pictureBrief', () => {
 
   it('shows an item on its own, square', () => {
     const b = pictureBrief({ kind: 'item', record: { name: 'Frostbrand', item_type: 'weapon', rarity: 'very_rare', description: null } });
-    expect(b).toMatchObject({ shape: 'square', prompt: 'Frostbrand, a very rare weapon, shown on its own against a plain dark background.' });
+    expect(b).toMatchObject({ style: 'realistic', shape: 'square', prompt: 'Frostbrand, a very rare weapon, shown on its own against a plain dark background.' });
   });
 
   it('makes a scene a wide picture from its read-aloud, with the people it mentions', () => {
     const b = pictureBrief({ kind: 'scene', record: { title: 'The Drowned Bell', read_aloud: '@[Vex](npc:n1) rings the bell.', summary: 'ignored', content: null } });
-    expect(b).toMatchObject({ shape: 'wide', prompt: 'The Drowned Bell. Vex rings the bell.', subjectIds: ['n1'] });
+    expect(b).toMatchObject({ style: 'realistic', shape: 'wide', prompt: 'The Drowned Bell. Vex rings the bell.', subjectIds: ['n1'] });
   });
 });
 
@@ -112,7 +112,7 @@ describe('findPortraitSubjects', () => {
 describe('labelReferences and composePrompt', () => {
   it('says who each reference shows, in order', () => {
     expect(labelReferences([person('p1', 'Kutter', 'k', 'half-orc ranger'), person('n1', 'Vex')])).toBe(
-      'Reference image 1 shows Kutter (half-orc ranger). Reference image 2 shows Vex. Keep each of them looking as they do in their reference image: the same face, hair, build and clothing.',
+      'Reference image 1 shows Kutter (half-orc ranger). Reference image 2 shows Vex. Keep each of them looking as they do in their reference image: the same face, hair, build and clothing. Show them in the style described below, not the art style of their reference image.',
     );
     expect(labelReferences([])).toBe('');
   });
@@ -136,6 +136,14 @@ describe('labelReferences and composePrompt', () => {
   it('asks for no names or other writing in the picture', () => {
     expect(NO_WRITING).toMatch(/no names/);
     expect(composePrompt('Portrait of Vex, fence.', 'painted', []).endsWith(NO_WRITING)).toBe(true);
+  });
+
+  it('has a realistic style that keeps to a medieval world', () => {
+    expect(PICTURE_STYLES[0].id).toBe('realistic');
+    const words = composePrompt('Vex at the docks', 'realistic', []).split('\n\n')[1];
+    expect(words).toMatch(/^Photorealistic/);
+    expect(words).toMatch(/nothing modern/);
+    expect(words).toMatch(/film makeup/);
   });
 
   it('has a high fantasy style', () => {
@@ -185,6 +193,12 @@ describe('generatePicture', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'x', code: 'quota' }), { status: 429 })));
     await expect(generatePicture({ prompt: 'A map', style: 'map', shape: 'wide', people: [] }))
       .rejects.toThrow(/Today’s free pictures are used up\. They come back at /);
+  });
+
+  it('suggests Painted when the realistic version is turned down', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'The image model turned that down. Try rewording the description.', code: 'refused' }), { status: 422 })));
+    await expect(generatePicture({ prompt: 'A one-eyed smith', style: 'realistic', shape: 'portrait', people: [] }))
+      .rejects.toThrow(REALISTIC_REFUSED);
   });
 
   it('passes the server’s message on for other failures', async () => {

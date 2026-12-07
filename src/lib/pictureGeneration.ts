@@ -15,9 +15,16 @@ import type { Item, Location, NPC, PlayerCharacter, Scene } from './database.typ
 export type { PictureShape } from './imageRequest';
 
 export type PictureKind = 'npc' | 'pc' | 'location' | 'item' | 'scene';
-export type PictureStyleId = 'painted' | 'high-fantasy' | 'ink' | 'watercolor' | 'map';
+export type PictureStyleId = 'realistic' | 'painted' | 'high-fantasy' | 'ink' | 'watercolor' | 'map';
 
+/**
+ * The looks a picture can have. Realistic is the default for everything but
+ * maps. Its words were tried on the model: without "medieval" and "nothing
+ * modern" it put people in hoodies on modern streets, and without the film
+ * makeup line it turned down every photoreal half-orc (fine when painted).
+ */
 export const PICTURE_STYLES: { id: PictureStyleId; label: string; words: string }[] = [
+  { id: 'realistic', label: 'Realistic', words: 'Photorealistic, like a still from a live-action medieval fantasy film, set in a medieval fantasy world: handmade period clothing of wool, leather and linen, nothing modern; non-human folk are actors in practical film makeup and prosthetics. Real materials with true-to-life texture. Shot on a full-frame camera with a prime lens, soft natural light, sharp focus, shallow depth of field.' },
   { id: 'painted', label: 'Painted', words: 'Painted fantasy illustration, rich color, dramatic lighting, fine detail.' },
   { id: 'high-fantasy', label: 'High fantasy', words: 'Epic high fantasy art: heroic and luminous, glowing magic in the air, a grand sweeping backdrop, vivid saturated color, polished fine detail.' },
   { id: 'ink', label: 'Ink sketch', words: 'Pen-and-ink sketch with a light wash, on aged paper.' },
@@ -99,7 +106,7 @@ export function pictureBrief(target: PictureTarget): PictureBrief {
     case 'npc': {
       const n = target.record;
       return {
-        kind: 'npc', style: 'painted', shape: 'portrait', framing: 'close', selfId: n.id,
+        kind: 'npc', style: 'realistic', shape: 'portrait', framing: 'close', selfId: n.id,
         prompt: join(`Portrait of ${n.name || 'a stranger'}${n.role ? `, ${n.role}` : ''}.`, plainText(n.description, 400)),
         subjectIds: mentionedPeople(n.description).filter(id => id !== n.id),
       };
@@ -108,7 +115,7 @@ export function pictureBrief(target: PictureTarget): PictureBrief {
       const p = target.record;
       const who = [p.race, p.class].filter(Boolean).join(' ');
       return {
-        kind: 'pc', style: 'painted', shape: 'portrait', framing: 'close', selfId: p.id,
+        kind: 'pc', style: 'realistic', shape: 'portrait', framing: 'close', selfId: p.id,
         prompt: join(`Portrait of ${p.character_name || 'an adventurer'}${who ? `, ${who}` : ''}.`, plainText(p.background, 300)),
         subjectIds: [],
       };
@@ -126,7 +133,7 @@ export function pictureBrief(target: PictureTarget): PictureBrief {
       const i = target.record;
       const what = [i.rarity?.replace(/_/g, ' '), i.item_type?.replace(/_/g, ' ')].filter(Boolean).join(' ');
       return {
-        kind: 'item', style: 'painted', shape: 'square',
+        kind: 'item', style: 'realistic', shape: 'square',
         prompt: join(`${i.name || 'A curious object'}${what ? `, a ${what}` : ''}, shown on its own against a plain dark background.`, plainText(i.description, 300)),
         subjectIds: [],
       };
@@ -134,7 +141,7 @@ export function pictureBrief(target: PictureTarget): PictureBrief {
     case 'scene': {
       const s = target.record;
       return {
-        kind: 'scene', style: 'painted', shape: 'wide',
+        kind: 'scene', style: 'realistic', shape: 'wide',
         prompt: join(s.title ? `${s.title}.` : '', plainText(s.read_aloud || s.summary || s.content, 450)),
         subjectIds: mentionedPeople(s.read_aloud, s.summary, s.content),
       };
@@ -194,11 +201,15 @@ export function findPortraitSubjects(prompt: string, subjectIds: string[], peopl
   return picked;
 }
 
-/** Tells the model who each reference picture shows, in order. */
+/**
+ * Tells the model who each reference picture shows, in order. A reference
+ * passes on its own art style too (a cartoon portrait made a Realistic picture
+ * half cartoon), so the last line says to take only the look from it.
+ */
 export function labelReferences(people: PicturePerson[]): string {
   if (people.length === 0) return '';
   const who = people.map((p, i) => `Reference image ${i + 1} shows ${p.name}${p.note ? ` (${p.note})` : ''}.`).join(' ');
-  return `${who} Keep each of them looking as they do in their reference image: the same face, hair, build and clothing.`;
+  return `${who} Keep each of them looking as they do in their reference image: the same face, hair, build and clothing. Show them in the style described below, not the art style of their reference image.`;
 }
 
 /**
@@ -270,6 +281,13 @@ export interface PictureRequest {
   people: PicturePerson[];
 }
 
+/**
+ * Cloudflare checks every picture it makes and holds back some photoreal ones
+ * that a painting of the same description gets past: in testing, a blacksmith
+ * who lost an eye in a bottle fight.
+ */
+export const REALISTIC_REFUSED = 'The image model held back the realistic version. Wounds and gore look too real in that style, so try Painted, or leave them out of the description.';
+
 /** Makes a picture. Throws with a message for the DM when it can't. */
 export async function generatePicture(req: PictureRequest, signal?: AbortSignal): Promise<{ blob: Blob; used: PicturePerson[] }> {
   const { people, references } = await loadReferences(req.people.slice(0, MAX_REFERENCES));
@@ -282,6 +300,7 @@ export async function generatePicture(req: PictureRequest, signal?: AbortSignal)
   const body = await res.json().catch(() => ({})) as { image?: string; type?: string; error?: string; code?: string };
   if (!res.ok || !body.image) {
     if (body.code === 'quota') throw new Error(quotaMessage());
+    if (body.code === 'refused' && req.style === 'realistic') throw new Error(REALISTIC_REFUSED);
     throw new Error(body.error || `The picture couldn’t be made (error ${res.status}). Try again in a moment.`);
   }
   return { blob: fromBase64(body.image, body.type ?? 'image/png'), used: people };

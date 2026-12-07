@@ -94,7 +94,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
   return (
     <Modal isOpen onClose={onClose} title={title} size="wide" footer={(
       <div className="paint-foot">
-        <span className="paint-fine">Free: about 80–95 pictures a day.</span>
+        <span className="paint-fine">Free: about 60 pictures a day.</span>
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button onClick={() => void generate()} disabled={busy || saving || !prompt.trim()}>
           {busy ? 'Painting…' : result ? 'Try again' : 'Generate'}
