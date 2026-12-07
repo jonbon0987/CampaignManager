@@ -91,7 +91,7 @@ describe('ImageSlot', () => {
   });
 
   describe('Generate', () => {
-    const brief: PictureBrief = { kind: 'npc', prompt: 'Portrait of Vex, fence.', style: 'painted', shape: 'portrait', selfId: 'n1', subjectIds: [] };
+    const brief: PictureBrief = { kind: 'npc', prompt: 'Portrait of Vex, fence.', style: 'painted', shape: 'portrait', framing: 'close', selfId: 'n1', subjectIds: [] };
     beforeEach(() => {
       h.generate.mockReset().mockResolvedValue({ blob: new Blob(['png'], { type: 'image/png' }), used: [] });
       h.save.mockReset().mockResolvedValue('u/made.webp');
@@ -124,6 +124,22 @@ describe('ImageSlot', () => {
       await waitFor(() => expect(onChange).toHaveBeenCalledWith('u/made.webp'));
       expect(h.remove).toHaveBeenCalledWith(['u/old.webp']);
       expect(screen.queryByRole('dialog', { name: 'Generate a portrait' })).toBeNull();
+    });
+
+    it('frames a portrait head and shoulders unless Full body is picked', async () => {
+      render(<ImageSlot path={null} onChange={vi.fn()} label="Portrait" generate={() => brief} />);
+      fireEvent.click(screen.getByRole('button', { name: '✦ Generate' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Generate a portrait' }));
+      expect(dialog.getByRole('radio', { name: 'Head and shoulders' }).getAttribute('aria-checked')).toBe('true');
+      fireEvent.click(dialog.getByRole('radio', { name: 'Full body' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Generate' }));
+      await waitFor(() => expect(h.generate).toHaveBeenCalledWith(expect.objectContaining({ framing: 'full' }), expect.anything()));
+    });
+
+    it('offers no framing for a picture that isn’t a portrait', () => {
+      render(<ImageSlot path={null} onChange={vi.fn()} label="Map" generate={() => ({ ...brief, kind: 'location', shape: 'wide', framing: undefined })} />);
+      fireEvent.click(screen.getByRole('button', { name: '✦ Generate' }));
+      expect(screen.queryByRole('radio', { name: 'Full body' })).toBeNull();
     });
 
     it('says why a picture couldn’t be made and keeps the dialog open', async () => {

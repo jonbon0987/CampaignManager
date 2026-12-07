@@ -30,7 +30,7 @@ function set(key: string, entry: PictureEntry) {
 }
 
 export function pictureKey(req: PictureRequest): string {
-  return JSON.stringify([req.prompt, req.style, req.shape, req.people.map(p => p.id)]);
+  return JSON.stringify([req.prompt, req.style, req.shape, req.framing ?? null, req.people.map(p => p.id)]);
 }
 
 export function peekPicture(key: string): PictureEntry | undefined {
