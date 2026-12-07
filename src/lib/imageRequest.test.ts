@@ -8,12 +8,19 @@ describe('checkImageRequest', () => {
 
   it('accepts a prompt with references and a shape', () => {
     const r = checkImageRequest({ prompt: '  A tavern at dusk ', references: [ref], shape: 'wide' });
-    expect(r).toEqual({ ok: true, value: { prompt: 'A tavern at dusk', references: [ref], shape: 'wide' } });
+    expect(r).toEqual({ ok: true, value: { prompt: 'A tavern at dusk', references: [ref], shape: 'wide', model: 'main' } });
   });
 
   it('defaults to a square picture with no references', () => {
     const r = checkImageRequest({ prompt: 'A sword' });
-    expect(r.ok && r.value).toEqual({ prompt: 'A sword', references: [], shape: 'square' });
+    expect(r.ok && r.value).toEqual({ prompt: 'A sword', references: [], shape: 'square', model: 'main' });
+  });
+
+  it('asks the backup model only when told to, and without references', () => {
+    expect(checkImageRequest({ prompt: 'A sword', model: 'backup' })).toMatchObject({ ok: true, value: { model: 'backup' } });
+    expect(checkImageRequest({ prompt: 'A sword', model: 'other' })).toMatchObject({ ok: true, value: { model: 'main' } });
+    expect(checkImageRequest({ prompt: 'A sword', model: 'backup', references: [ref] }))
+      .toEqual({ ok: false, error: 'The backup model takes no reference pictures.' });
   });
 
   it.each([

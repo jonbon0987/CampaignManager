@@ -13,6 +13,8 @@ export interface PictureEntry {
   url?: string;
   /** Whose portraits went along as references. */
   used?: PicturePerson[];
+  /** Made by the backup model, without references, after Cloudflare held back the main one. */
+  backup?: boolean;
   error?: string;
 }
 
@@ -50,8 +52,8 @@ export function paintPicture(req: PictureRequest, again = false): Promise<Pictur
 
   set(key, { ...have, state: 'painting', error: undefined });
   const job = generatePicture(req)
-    .then(({ blob, used }) => {
-      const entry: PictureEntry = { state: 'done', blob, used, url: URL.createObjectURL(blob) };
+    .then(({ blob, used, backup }) => {
+      const entry: PictureEntry = { state: 'done', blob, used, backup, url: URL.createObjectURL(blob) };
       set(key, entry);
       return entry;
     })
