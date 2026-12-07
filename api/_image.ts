@@ -2,7 +2,7 @@
  * Picture generation, the way api/_ai.ts does text.
  *
  * Pictures come from Cloudflare Workers AI, FLUX.2 [klein] 4B, which runs free on
- * the Workers Free plan (10,000 Neurons a day: roughly 80–95 pictures). On that
+ * the Workers Free plan (10,000 Neurons a day: roughly 60 pictures). On that
  * plan a request past the day's allowance fails instead of being billed, so
  * this can't cost anything. Reference pictures (a character's portrait) go in
  * as input_image_0..3 so the model keeps the character's look.

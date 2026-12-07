@@ -508,7 +508,7 @@ describe('campaign assistant — pictures', () => {
 
   it('sends the record’s own portrait and anyone named who has one', () => {
     const req = backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: 'Vex haggles with Kutter and Old Tom', subjects: [] });
-    expect(req).toMatchObject({ style: 'painted', shape: 'portrait', framing: 'close' });
+    expect(req).toMatchObject({ style: 'realistic', shape: 'portrait', framing: 'close' });
     expect(req!.people.map(p => p.id)).toEqual(['n-vex', 'p-kut']);
   });
 

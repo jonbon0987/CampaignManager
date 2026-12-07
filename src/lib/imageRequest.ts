@@ -4,10 +4,14 @@
 
 export type PictureShape = 'portrait' | 'wide' | 'square';
 
-/** Pixel sizes per shape. Each side is a multiple of 16, which the model needs. */
+/**
+ * Pixel sizes per shape. Each side is a multiple of 16, which the model needs.
+ * Portraits and wide pictures went up from 768×1024 for finer detail (skin,
+ * eyes, cloth); they cost about half again as much of the free daily allowance.
+ */
 export const PICTURE_SHAPES: Record<PictureShape, { width: number; height: number }> = {
-  portrait: { width: 768, height: 1024 },
-  wide: { width: 1024, height: 768 },
+  portrait: { width: 1024, height: 1360 },
+  wide: { width: 1360, height: 1024 },
   square: { width: 1024, height: 1024 },
 };
 

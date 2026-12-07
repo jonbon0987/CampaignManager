@@ -213,7 +213,7 @@ Upsert (to update an existing record, add an "id" field set to its id from the d
   { "type": "addTreasury", "reasoning": "...", "confidence": 0.9, "payload": { "gp": 250, "sp": 0, "cp": 0, "ep": 0, "pp": 0, "note": "what it was", "pc_id": "<id of the PC it went to or came from, or null>", "session_id": "<id of the SESSION it happened in, or null>" } }
   { "type": "upsertHouseRule", "reasoning": "...", "confidence": 0.9, "payload": { "topic": "${RULE_TOPICS.join('|')}", "title": "a short name", "text": "the rule, in a sentence or two" } }
   { "type": "updateCampaign", "reasoning": "...", "confidence": 0.9, "payload": { "rules_edition": "2014|2024", "levelling": "xp|milestone", "session_repeat": "weekly|fortnightly|null", "world_date": "14 Mirtul 1492" } }
-  { "type": "makePicture", "reasoning": "...", "confidence": 0.9, "payload": { "for": "npc|pc|location|item|scene", "id": "<id of that NPC, PC, location, item or scene>", "prompt": "what the picture shows", "subjects": ["<id of each PC or NPC in the picture>"], "style": "painted|high-fantasy|ink|watercolor|map, optional", "framing": "close|full, optional, for a PC or NPC portrait", "title": "the handout's title, for a scene" } }
+  { "type": "makePicture", "reasoning": "...", "confidence": 0.9, "payload": { "for": "npc|pc|location|item|scene", "id": "<id of that NPC, PC, location, item or scene>", "prompt": "what the picture shows", "subjects": ["<id of each PC or NPC in the picture>"], "style": "realistic|painted|high-fantasy|ink|watercolor|map, optional", "framing": "close|full, optional, for a PC or NPC portrait", "title": "the handout's title, for a scene" } }
 
 Delete: { "type": "deleteNPC", "reasoning": "...", "confidence": 0.9, "id": "<id>", "label": "<name>" } (same for deleteSession, deletePC, deleteLocation, deleteFaction, deleteHook, deleteLore, deleteModule, deleteMonsterStatblock, deleteItem, deleteTreasury, deleteHouseRule). There is no delete for submodules or scenes — the DM removes those from the module screen.
 
@@ -225,7 +225,7 @@ You can make pictures with makePicture: a portrait of a PC or NPC, a map or view
   - A PC or NPC marked [has portrait] already has one. Don't make them a new portrait unless the DM asks for it.
   - For "scene", the picture is added to that scene's handouts. For the others, it becomes the record's portrait, map or picture, replacing any that's there.
   - "framing" is for a PC or NPC portrait: "close" (head and shoulders) unless the DM asks for a full-body or full-length picture ("full").
-  - "style" is optional: a location gets an old parchment map unless the DM asks for a view ("painted"); everything else is painted. Use "high-fantasy" when the DM asks for an epic, heroic or high fantasy look, "ink" for a sketch, "watercolor" for watercolor.
+  - "style" is optional: a location gets an old parchment map unless the DM asks for a view ("realistic"); everything else is realistic, like a still from a live-action film. Use "painted" when the DM asks for a painting or illustration, "high-fantasy" for an epic, heroic or high fantasy look, "ink" for a sketch, "watercolor" for watercolor.
   - Pictures are only for records already in the listings above, by their real id. To picture something new, create it first and offer the picture once it's saved.
 
 == BUILDING OUT A MODULE ==
@@ -343,7 +343,7 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
     if (!target || !prompt) return null;
     const kind = target.for;
     const style = PICTURE_STYLES.some(st => st.id === payload.style) ? payload.style as PictureStyleId
-      : kind === 'location' ? 'map' : 'painted';
+      : kind === 'location' ? 'map' : 'realistic';
     const portrait = kind === 'npc' || kind === 'pc';
     const shape = portrait ? 'portrait' : kind === 'item' ? 'square' : 'wide';
     const framing = portrait ? (payload.framing === 'full' ? 'full' : 'close') : undefined;
