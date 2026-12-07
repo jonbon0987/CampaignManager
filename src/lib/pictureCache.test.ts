@@ -7,7 +7,7 @@ import { paintPicture, peekPicture, pictureKey, takePicture } from './pictureCac
 import type { PictureRequest } from './pictureGeneration';
 
 let n = 0;
-const request = (): PictureRequest => ({ prompt: `Vex at the docks ${++n}`, style: 'painted', shape: 'portrait', people: [] });
+const request = (): PictureRequest => ({ prompt: `Vex at the docks ${++n}`, style: 'painted', shape: 'portrait', subjects: [] });
 const made = (text: string) => ({ blob: new Blob([text], { type: 'image/png' }), used: [] });
 
 describe('pictureCache', () => {

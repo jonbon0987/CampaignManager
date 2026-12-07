@@ -17,7 +17,7 @@ import { getAIProvider } from '../lib/aiProvider';
 import { authHeaders } from '../lib/apiClient';
 import { errorMessage } from '../lib/errors';
 import {
-  extractBlock, stripBlocks, parseCompleteObjects, parsePlanBlock, splitAnnotations,
+  extractBlock, stripBlocks, parseCompleteObjects, parsePlanBlock, splitAnnotations, withPayload,
   type StepState, type PlanState,
 } from '../lib/assistantParse';
 import type { AssistantBackend } from './assistantBackend';
@@ -386,7 +386,7 @@ export function useAIChat(backend: AssistantBackend) {
       fresh.forEach((raw, i) => {
         const { action: parsed, meta } = splitAnnotations(raw);
         if (typeof parsed.type !== 'string') return;
-        const action = parsed as unknown as PendingAction;
+        const action = withPayload(parsed) as unknown as PendingAction;
         const kind = pendingActionToImportType(action);
         if (!kind) return;
         const isDelete = action.type.startsWith('delete');

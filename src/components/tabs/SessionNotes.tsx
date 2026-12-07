@@ -24,6 +24,9 @@ import { SessionPrep } from '../session/SessionPrep';
 import { SessionChronicles } from '../session/SessionChronicles';
 import { PlayerRecap } from '../session/PlayerRecap';
 import { LeftOpenToInbox } from '../session/LeftOpenToInbox';
+import { HandoutGallery } from '../handouts/HandoutGallery';
+import { useHandouts } from '../../hooks/useHandouts';
+import { pictureBrief } from '../../lib/pictureGeneration';
 import { formatSessionDate, nextBlankSession, plainText, clip, STATUS_LABEL } from '../../lib/sessionLifecycle';
 import { noteStamp } from '../../lib/playTime';
 import type { PlayerRecapStatus, Session, SessionPlan, SessionStatus } from '../../lib/database.types';
@@ -79,6 +82,28 @@ function SectionLabel({ label }: { label: string }) {
     <div className="cm-section-head" style={{ marginBottom: 8 }}>
       <span className="cm-section-title">{label}</span>
       <div className="cm-section-rule" />
+    </div>
+  );
+}
+
+/**
+ * Pictures kept on the session: moments from it the assistant was asked to
+ * show ("what Kutter did last session"), or ones the DM uploads or generates
+ * here. Each can go on the player page like a handout.
+ */
+function SessionPictures({ session, recap }: { session: Session; recap: () => { title: string | null; summary: string | null } }) {
+  const { handouts, adding, add, addGenerated, rename, remove } = useHandouts({ session: session.id });
+  const home = { session: session.id };
+  return (
+    <div className="cm-section">
+      <SectionLabel label="Pictures" />
+      <HandoutGallery noun="picture" handouts={handouts} adding={adding} sharable
+        onAdd={files => void add(home, files)} onRename={(h, t) => void rename(h, t)} onRemove={h => void remove(h)}
+        empty="Moments from this session. Ask the assistant to show you one, or add your own."
+        generate={{
+          brief: () => pictureBrief({ kind: 'session', record: recap() }),
+          onUse: picture => addGenerated(home, picture, recap().title || `Session ${session.session_number}`),
+        }} />
     </div>
   );
 }
@@ -344,6 +369,9 @@ function SessionDetail({
 
             {/* What the recording's chronicle wrote into the campaign */}
             <SessionChronicles sessionId={session.id} />
+
+            {/* Pictures of moments from the session, by hand or from the assistant */}
+            <SessionPictures session={session} recap={() => ({ title: form.title, summary: form.summary })} />
 
             {tableNotes.length > 0 && (
               <div className="cm-section">

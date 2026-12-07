@@ -499,8 +499,13 @@ describe('campaign assistant — pictures', () => {
     h.campaign.value = makeCampaignContext({
       selectedCampaign: { id: 'camp-1', name: 'Test' },
       npcs: [vex, tom], pcs: [kutter],
-      locations: [makeLocation({ id: 'loc-1', name: 'Saltmarsh', map_path: null })],
+      locations: [
+        makeLocation({ id: 'loc-1', name: 'Saltmarsh', map_path: null }),
+        makeLocation({ id: 'loc-anchor', name: 'The Rusty Anchor', location_type: 'tavern', map_path: 'u/anchor.webp' }),
+        makeLocation({ id: 'loc-docks', name: 'The Docks', map_path: 'u/docks.webp' }),
+      ],
       scenes: [makeScene('sc-1', { title: 'The Drowned Bell' })],
+      sessions: [makeSession({ id: 'ses-4', session_number: 4, title: 'Fire at the Docks', status: 'done' })],
       upsertNPC: vi.fn().mockResolvedValue({}),
       upsertLocation: vi.fn().mockResolvedValue({}),
     });
@@ -509,7 +514,28 @@ describe('campaign assistant — pictures', () => {
   it('sends the record’s own portrait and anyone named who has one', () => {
     const req = backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: 'Vex haggles with Kutter and Old Tom', subjects: [] });
     expect(req).toMatchObject({ style: 'realistic', shape: 'portrait', framing: 'close' });
-    expect(req!.people.map(p => p.id)).toEqual(['n-vex', 'p-kut']);
+    expect(req!.subjects.map(p => p.id)).toEqual(['n-vex', 'p-kut']);
+  });
+
+  it('never sends a place with a portrait, even one it names', () => {
+    const req = backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: 'Vex at The Rusty Anchor', places: ['loc-anchor'] });
+    expect(req!.subjects.map(p => p.id)).toEqual(['n-vex']);
+  });
+
+  it('makes a session’s picture wide and realistic, with its people and the place it happened', () => {
+    const req = backend().pictureRequest!({ for: 'session', id: 'ses-4', prompt: 'Kutter kicks in the door of the tavern', subjects: ['p-kut'], places: ['loc-anchor'] });
+    expect(req).toMatchObject({ style: 'realistic', shape: 'wide', framing: undefined });
+    expect(req!.subjects.map(p => p.id)).toEqual(['p-kut', 'loc-anchor']);
+  });
+
+  it('finds a place named in the prompt with no "places" given', () => {
+    const req = backend().pictureRequest!({ for: 'scene', id: 'sc-1', prompt: 'Vex slips away through The Docks' });
+    expect(req!.subjects.map(p => p.id)).toEqual(['n-vex', 'loc-docks']);
+  });
+
+  it('sends a place’s own picture first when it gets a new one', () => {
+    const req = backend().pictureRequest!({ for: 'location', id: 'loc-anchor', prompt: 'The Rusty Anchor at night, Vex at the door' });
+    expect(req!.subjects.map(p => p.id)).toEqual(['loc-anchor', 'n-vex']);
   });
 
   it('frames a portrait full body only when asked', () => {
@@ -519,7 +545,7 @@ describe('campaign assistant — pictures', () => {
   });
 
   it('makes a place an old map unless told otherwise', () => {
-    expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town' })).toMatchObject({ style: 'map', shape: 'wide', people: [] });
+    expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town' })).toMatchObject({ style: 'map', shape: 'wide', subjects: [] });
     expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town', style: 'painted' })).toMatchObject({ style: 'painted' });
     expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town', style: 'high-fantasy' })).toMatchObject({ style: 'high-fantasy' });
   });
@@ -542,6 +568,21 @@ describe('campaign assistant — pictures', () => {
     expect(cc().upsertNPC).not.toHaveBeenCalled();
   });
 
+  it('adds a session’s picture to its pictures, titled for the moment', async () => {
+    await backend().applyChatAction(picture({ for: 'session', id: 'ses-4', prompt: 'Kutter kicks in the door', title: 'Kutter at the door', places: ['loc-anchor'] }));
+    expect(pic.handout).toHaveBeenCalledWith(expect.objectContaining({ campaign_id: 'camp-1', scene_id: null, session_id: 'ses-4', title: 'Kutter at the door', image_path: 'u/made.webp' }));
+    await backend().applyChatAction(picture({ for: 'session', id: 'ses-4', prompt: 'Smoke over the water' }));
+    expect(pic.handout).toHaveBeenLastCalledWith(expect.objectContaining({ session_id: 'ses-4', title: 'Fire at the Docks' }));
+  });
+
+  it('tells open galleries when it adds a picture', async () => {
+    const heard = vi.fn();
+    window.addEventListener('handouts-changed', heard);
+    await backend().applyChatAction(picture({ for: 'session', id: 'ses-4', prompt: 'Smoke over the water' }));
+    window.removeEventListener('handouts-changed', heard);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it('fails legibly when the record isn’t there', async () => {
     await expect(backend().applyChatAction(picture({ for: 'pc', id: 'gone', prompt: 'x' }))).rejects.toThrow('the record it’s for isn’t in this campaign');
   });
@@ -556,6 +597,12 @@ describe('campaign assistant — pictures', () => {
       { label: 'References', value: 'Vex, Kutter' },
     ]);
     expect(b.cardRows!('makePicture', null, { for: 'scene', id: 'sc-1', prompt: 'A storm' })[0]).toEqual({ label: 'Picture', value: 'A new handout on “The Drowned Bell”' });
+    expect(b.lookupExisting('makePicture', 'ses-4')).toBeNull();
+    expect(b.cardRows!('makePicture', null, { for: 'session', id: 'ses-4', prompt: 'Kutter at the door', subjects: ['p-kut'], places: ['loc-anchor'] })).toEqual([
+      { label: 'Picture', value: 'A new picture on Session 4 “Fire at the Docks”' },
+      { label: 'Shows', value: 'Kutter at the door' },
+      { label: 'References', value: 'Kutter, The Rusty Anchor (place)' },
+    ]);
   });
 
   it('tells the model how to ask for a picture, and who has a portrait', () => {
@@ -563,5 +610,15 @@ describe('campaign assistant — pictures', () => {
     expect(prompt).toContain('"type": "makePicture"');
     expect(prompt).toMatch(/Vex \(fence[^\n]*\) \[has portrait\] \[id:n-vex\]/);
     expect(prompt).not.toMatch(/Old Tom[^\n]*\[has portrait\]/);
+  });
+
+  it('marks places with a picture, and says to use people and places without being asked', () => {
+    const prompt = backend().buildSystemPrompt();
+    expect(prompt).toMatch(/The Rusty Anchor — tavern[^\n]*\[has picture\] \[id:loc-anchor\]/);
+    expect(prompt).not.toMatch(/Saltmarsh —[^\n]*\[has picture\]/);
+    expect(prompt).toContain('"places": ["<id of the LOCATION where it happens>"]');
+    expect(prompt).toMatch(/Always use what the campaign already has, without waiting to be asked/);
+    expect(prompt).toMatch(/"last session" is the latest one that has been played/);
+    expect(prompt).toMatch(/Use "for": "session" with that session's id/);
   });
 });

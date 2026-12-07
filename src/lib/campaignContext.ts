@@ -220,7 +220,7 @@ NPCS (${data.npcs.length}):
 ${data.npcs.map(n => `  ${n.name} (${n.role ?? '?'}, ${names(n.faction_ids, factionName) || n.affiliation || 'no faction'}${n.location_id && placeName(n.location_id) ? `, at ${placeName(n.location_id)}` : ''}, ${n.status}${n.met_by_pcs ? ', met' : ''}${n.disposition ? `, toward the party: ${n.disposition}` : ''})${n.portrait_path ? ' [has portrait]' : ''} [id:${n.id}]${textFields(n as unknown as Record<string, unknown>, ['description', 'hooks_motivations', 'dm_notes'])}`).join('\n') || '  (none)'}
 
 LOCATIONS (${data.locations.length}):
-${data.locations.map(l => `  ${l.name} — ${l.location_type ?? '?'} in ${l.region ?? '?'}${l.parent_id && placeName(l.parent_id) ? `, inside ${placeName(l.parent_id)}` : ''} [id:${l.id}]${textFields(l as unknown as Record<string, unknown>, ['description', 'history', 'read_aloud', 'dm_notes'])}`).join('\n') || '  (none)'}
+${data.locations.map(l => `  ${l.name} — ${l.location_type ?? '?'} in ${l.region ?? '?'}${l.parent_id && placeName(l.parent_id) ? `, inside ${placeName(l.parent_id)}` : ''}${l.map_path ? ' [has picture]' : ''} [id:${l.id}]${textFields(l as unknown as Record<string, unknown>, ['description', 'history', 'read_aloud', 'dm_notes'])}`).join('\n') || '  (none)'}
 
 FACTIONS (${data.factions.length}):
 ${data.factions.map(f => `  ${f.name} (${f.faction_type ?? '?'})${names(f.key_figure_ids, npcName) ? `; key figures: ${names(f.key_figure_ids, npcName)}` : ''} [id:${f.id}]${textFields(f as unknown as Record<string, unknown>, ['overview', 'key_figures', 'agenda', 'dm_notes'])}`).join('\n') || '  (none)'}

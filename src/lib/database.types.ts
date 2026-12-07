@@ -503,19 +503,20 @@ export type Scene = {
   created_at: string;
   updated_at: string;
 };
-/** A picture to show the players, kept on a scene. */
+/** A picture to show the players, kept on a scene or on a session (migrations/0055). */
 export type Handout = {
   id: string;
   user_id: string;
   campaign_id: string;
   scene_id: string | null;
+  session_id: string | null;
   title: string;
   image_path: string;                 // an image in the entity-images bucket
   sort_order: number;
   created_at: string;
   updated_at: string;
 };
-export type HandoutInsert = Omit<Handout, 'id' | 'user_id' | 'created_at' | 'updated_at'>;
+export type HandoutInsert = Omit<Handout, 'id' | 'user_id' | 'created_at' | 'updated_at' | 'session_id'> & { session_id?: string | null };
 
 // --------------- Items and loot (migrations/0043_items.sql) ---------------
 

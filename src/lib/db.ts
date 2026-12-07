@@ -1775,6 +1775,18 @@ export const Handouts = {
     return data;
   },
 
+  /** The pictures kept on a session. */
+  async getBySession(sessionId: string): Promise<Handout[]> {
+    const { data, error } = await supabase
+      .from('handouts')
+      .select('*')
+      .eq('session_id', sessionId)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    return data;
+  },
+
   async upsert(handout: HandoutInsert & { id?: string }): Promise<Handout> {
     validateFieldLimits('handouts', handout);
     const user_id = await getUserId();

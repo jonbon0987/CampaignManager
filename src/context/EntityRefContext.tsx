@@ -26,8 +26,8 @@ export interface EntityRef {
   kind: RefKind;
   label: string;
   sub?: string;
-  /** A PC's or NPC's portrait (entity-images path), when it has one. */
-  portrait?: string | null;
+  /** The picture that shows its look, when it has one: a PC's or NPC's portrait, a place's own picture (entity-images path). */
+  picture?: string | null;
 }
 
 export interface EntityDetail {
@@ -105,15 +105,15 @@ export function CampaignEntityRefProvider({ children }: { children: ReactNode })
   const { entities, detailMap } = useMemo(() => {
     const list: EntityRef[] = [];
     const detail: Record<string, EntityDetail> = {};
-    const add = (kind: RefKind, id: string, label: string, sub: string, desc: string, meta: string[], portrait?: string | null) => {
-      list.push(portrait ? { id, kind, label, sub, portrait } : { id, kind, label, sub });
+    const add = (kind: RefKind, id: string, label: string, sub: string, desc: string, meta: string[], picture?: string | null) => {
+      list.push(picture ? { id, kind, label, sub, picture } : { id, kind, label, sub });
       detail[`${kind}:${id}`] = { label, sub, desc: mdToPlain(desc) || 'No description yet.', meta: meta.filter(Boolean) };
     };
 
     npcs.forEach(n => add('npc', n.id, n.name, n.role ?? '', n.description ?? '', [n.status ?? '', n.role ?? ''], n.portrait_path));
     pcs.forEach(p => add('pc', p.id, p.character_name, [p.race, p.class].filter(Boolean).join(' '), p.story_hooks ?? '', [p.player_name ? `Player ${p.player_name}` : '', [p.race, p.class].filter(Boolean).join(' ')], p.portrait_path));
     factions.forEach(f => add('faction', f.id, f.name, f.faction_type ?? 'Faction', f.overview ?? '', [f.faction_type ?? '']));
-    locations.forEach(l => add('location', l.id, l.name, l.location_type ?? 'Place', l.description ?? '', [l.location_type ?? '', l.region ?? '']));
+    locations.forEach(l => add('location', l.id, l.name, l.location_type ?? 'Place', l.description ?? '', [l.location_type ?? '', l.region ?? ''], l.map_path));
     lore.forEach(e => add('lore', e.id, e.title, 'Lore', e.content ?? '', [e.category ?? '']));
     modules.forEach(m => add('module', m.id, m.title, m.chapter ? `Ch. ${m.chapter}` : 'Module', m.synopsis ?? '', [m.status ?? '']));
     sessions.forEach(s => add('session', s.id, `Session #${s.session_number}`, s.session_date ?? '', s.summary ?? '', [s.session_date ?? '']));
@@ -141,14 +141,14 @@ export function WorldEntityRefProvider({ children }: { children: ReactNode }) {
   const { entities, detailMap } = useMemo(() => {
     const list: EntityRef[] = [];
     const detail: Record<string, EntityDetail> = {};
-    const add = (kind: RefKind, id: string, label: string, sub: string, desc: string, meta: string[], portrait?: string | null) => {
-      list.push(portrait ? { id, kind, label, sub, portrait } : { id, kind, label, sub });
+    const add = (kind: RefKind, id: string, label: string, sub: string, desc: string, meta: string[], picture?: string | null) => {
+      list.push(picture ? { id, kind, label, sub, picture } : { id, kind, label, sub });
       detail[`${kind}:${id}`] = { label, sub, desc: mdToPlain(desc) || 'No description yet.', meta: meta.filter(Boolean) };
     };
 
     npcs.forEach(n => add('npc', n.id, n.name, n.role, n.desc, [n.status, n.era], n.row?.portrait_path));
     factions.forEach(f => add('faction', f.id, f.name, f.type, f.desc, [f.type]));
-    locations.forEach(l => add('location', l.id, l.name, l.type, l.desc, (l.tags ?? []).slice(0, 3)));
+    locations.forEach(l => add('location', l.id, l.name, l.type, l.desc, (l.tags ?? []).slice(0, 3), l.row?.map_path));
     lore.forEach(e => add('lore', e.id, e.title, 'Lore', e.desc, (e.tags ?? []).slice(0, 3)));
     bestiary.forEach(b => add('statblock', b.id, b.name, b.cr ? `CR ${b.cr}` : 'Statblock', b.desc, [b.type, b.cr ? `CR ${b.cr}` : '']));
     encounters.forEach(e => add('hook', e.id, e.name, e.difficulty, e.notes, [e.difficulty, e.status]));

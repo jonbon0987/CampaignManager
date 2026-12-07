@@ -27,10 +27,11 @@ import { useItems, type ItemsValue } from '../context/items';
 import type { Item, Json } from '../lib/database.types';
 import { EntityImages, Handouts } from '../lib/db';
 import {
-  PICTURE_STYLES, findPortraitSubjects, picturePeople, savePicture,
-  type PictureRequest, type PictureStyleId,
+  PICTURE_STYLES, findReferences, pictureSubjects, savePicture, takesPlaces,
+  type PictureKind, type PictureRequest, type PictureStyleId,
 } from '../lib/pictureGeneration';
 import { takePicture } from '../lib/pictureCache';
+import { handoutsChanged } from './useHandouts';
 import type { PendingAction } from './useAIChat';
 import type { WorldTimelineEvent } from '../types/world';
 
@@ -213,18 +214,20 @@ Upsert (to update an existing record, add an "id" field set to its id from the d
   { "type": "addTreasury", "reasoning": "...", "confidence": 0.9, "payload": { "gp": 250, "sp": 0, "cp": 0, "ep": 0, "pp": 0, "note": "what it was", "pc_id": "<id of the PC it went to or came from, or null>", "session_id": "<id of the SESSION it happened in, or null>" } }
   { "type": "upsertHouseRule", "reasoning": "...", "confidence": 0.9, "payload": { "topic": "${RULE_TOPICS.join('|')}", "title": "a short name", "text": "the rule, in a sentence or two" } }
   { "type": "updateCampaign", "reasoning": "...", "confidence": 0.9, "payload": { "rules_edition": "2014|2024", "levelling": "xp|milestone", "session_repeat": "weekly|fortnightly|null", "world_date": "14 Mirtul 1492" } }
-  { "type": "makePicture", "reasoning": "...", "confidence": 0.9, "payload": { "for": "npc|pc|location|item|scene", "id": "<id of that NPC, PC, location, item or scene>", "prompt": "what the picture shows", "subjects": ["<id of each PC or NPC in the picture>"], "style": "realistic|painted|high-fantasy|ink|watercolor|map, optional", "framing": "close|full, optional, for a PC or NPC portrait", "title": "the handout's title, for a scene" } }
+  { "type": "makePicture", "reasoning": "...", "confidence": 0.9, "payload": { "for": "npc|pc|location|item|scene|session", "id": "<id of that NPC, PC, location, item, scene or session>", "prompt": "what the picture shows", "subjects": ["<id of each PC or NPC in the picture>"], "places": ["<id of the LOCATION where it happens>"], "style": "realistic|painted|high-fantasy|ink|watercolor|map, optional", "framing": "close|full, optional, for a PC or NPC portrait", "title": "the picture's title, for a scene or session" } }
 
 Delete: { "type": "deleteNPC", "reasoning": "...", "confidence": 0.9, "id": "<id>", "label": "<name>" } (same for deleteSession, deletePC, deleteLocation, deleteFaction, deleteHook, deleteLore, deleteModule, deleteMonsterStatblock, deleteItem, deleteTreasury, deleteHouseRule). There is no delete for submodules or scenes — the DM removes those from the module screen.
 
 == PICTURES ==
 
-You can make pictures with makePicture: a portrait of a PC or NPC, a map or view of a location, a picture of an item, or a handout on a scene for the DM to show the players. Make one only when the DM asks for a picture, portrait, map, illustration or handout, and one action per picture: they're free but limited to a few dozen a day.
+You can make pictures with makePicture: a portrait of a PC or NPC, a map or view of a location, a picture of an item, a handout on a scene for the DM to show the players, or a moment from a session. Make one only when the DM asks to see something or asks for a picture, portrait, map, illustration or handout, and one action per picture: they're free but limited to a few dozen a day.
   - "prompt" is a plain visual description, as an illustrator would need it: who and what is in the picture, how they look and what they wear, the place, the light and the mood. No game terms, no story beyond what can be seen. Under 120 words.
-  - List every PC and NPC who appears in "subjects". Those marked [has portrait] in the listings above have their portrait sent along so they keep their look; describe anyone else in the prompt.
-  - Only the people the prompt asks for appear in the picture. When a scene should have a crowd, guards or bystanders, say so in the prompt; a portrait shows just that person.
+  - Always use what the campaign already has, without waiting to be asked. List every PC and NPC who appears in "subjects", and the LOCATION where it happens in "places". Those marked [has portrait] or [has picture] in the listings above have that picture sent along, so people keep their look and the place looks like itself.
+  - Write the prompt from the listings too: each person's look from their entry, and the place's look from its LOCATIONS entry (its description and read-aloud) together with what the session or scene says about it. Describe anyone or anywhere without a picture in the prompt.
+  - When the DM asks to see something that happened ("show me what Kutter did last session"), find it in SESSIONS: "last session" is the latest one that has been played (done), "this session" the live one. Use "for": "session" with that session's id and a "title" naming the moment. Picture that one moment, not the whole session. Find where it happened from the session's account (a linked or named location) and put that place in "places"; when it doesn't say, describe the setting from the account and leave "places" empty.
+  - Only the people the prompt asks for appear in the picture. Put in only those the DM, the session or the scene mentions: don't add patrons, guards, crowds or onlookers of your own. When they are there, say so in the prompt; a portrait shows just that person.
   - A PC or NPC marked [has portrait] already has one. Don't make them a new portrait unless the DM asks for it.
-  - For "scene", the picture is added to that scene's handouts. For the others, it becomes the record's portrait, map or picture, replacing any that's there.
+  - For "scene", the picture is added to that scene's handouts, and for "session" to that session's pictures. For the others, it becomes the record's portrait, map or picture, replacing any that's there.
   - "framing" is for a PC or NPC portrait: "close" (head and shoulders) unless the DM asks for a full-body or full-length picture ("full").
   - "style" is optional: a location gets an old parchment map unless the DM asks for a view ("realistic"); everything else is realistic, like a still from a live-action film. Use "painted" when the DM asks for a painting or illustration, "high-fantasy" for an epic, heroic or high fantasy look, "ink" for a sketch, "watercolor" for watercolor.
   - Pictures are only for records already in the listings above, by their real id. To picture something new, create it first and offer the picture once it's saved.
@@ -322,10 +325,11 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
 
   // ── Pictures ──
   // makePicture names a record by "for" and "id": an NPC's or PC's portrait, a
-  // place's map, an item's picture, or a new handout on a scene.
-  type PictureFor = 'npc' | 'pc' | 'location' | 'item' | 'scene';
-  const PICTURE_SLOT: Record<PictureFor, string> = { npc: 'portrait', pc: 'portrait', location: 'map', item: 'picture', scene: 'handout' };
-  const PICTURE_PATH: Record<Exclude<PictureFor, 'scene'>, 'portrait_path' | 'map_path' | 'image_path'> = {
+  // place's map, an item's picture, a new handout on a scene, or a new picture
+  // on a session.
+  type PictureFor = PictureKind;
+  const PICTURE_SLOT: Record<PictureFor, string> = { npc: 'portrait', pc: 'portrait', location: 'map', item: 'picture', scene: 'handout', session: 'picture' };
+  const PICTURE_PATH: Record<Exclude<PictureFor, 'scene' | 'session'>, 'portrait_path' | 'map_path' | 'image_path'> = {
     npc: 'portrait_path', pc: 'portrait_path', location: 'map_path', item: 'image_path',
   };
 
@@ -333,7 +337,8 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
     const kind = payload.for as PictureFor;
     if (!(kind in PICTURE_SLOT) || typeof payload.id !== 'string') return null;
     const rows: Array<{ id: string }> = kind === 'npc' ? campaign.npcs : kind === 'pc' ? campaign.pcs
-      : kind === 'location' ? campaign.locations : kind === 'item' ? store?.items ?? [] : campaign.scenes;
+      : kind === 'location' ? campaign.locations : kind === 'item' ? store?.items ?? []
+      : kind === 'session' ? campaign.sessions : campaign.scenes;
     const record = rows.find(r => r.id === payload.id);
     return record ? { for: kind, record: record as unknown as Record<string, unknown> & { id: string } } : null;
   }
@@ -348,33 +353,37 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
     const portrait = kind === 'npc' || kind === 'pc';
     const shape = portrait ? 'portrait' : kind === 'item' ? 'square' : 'wide';
     const framing = portrait ? (payload.framing === 'full' ? 'full' : 'close') : undefined;
-    const subjects = Array.isArray(payload.subjects) ? payload.subjects.filter((x): x is string => typeof x === 'string') : [];
-    const selfId = kind === 'npc' || kind === 'pc' ? target.record.id : undefined;
-    const people = findPortraitSubjects(prompt, subjects, picturePeople(campaign.pcs, campaign.npcs), selfId);
-    return { prompt, style, shape, framing, people };
+    const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+    // The record's own picture goes first when it has one: a portrait, or a place's map.
+    const selfId = kind === 'npc' || kind === 'pc' || kind === 'location' ? target.record.id : undefined;
+    const subjects = findReferences(prompt, [...ids(payload.subjects), ...ids(payload.places)],
+      pictureSubjects(campaign.pcs, campaign.npcs, campaign.locations), selfId, takesPlaces(kind));
+    return { prompt, style, shape, framing, subjects };
   }
 
-  const recordName = (r: Record<string, unknown>) => String(r.name ?? r.character_name ?? r.title ?? 'it');
+  const recordName = (r: Record<string, unknown>) =>
+    String(r.name ?? r.character_name ?? r.title ?? (typeof r.session_number === 'number' ? `Session ${r.session_number}` : 'it'));
 
   function pictureRows(payload: Record<string, unknown>): ThreadCardRow[] {
     const target = pictureTarget(payload);
     if (!target) return [{ label: 'For', value: 'a record that isn’t in this campaign' }];
     const name = recordName(target.record);
     const slot = PICTURE_SLOT[target.for];
-    const had = target.for !== 'scene' && !!target.record[PICTURE_PATH[target.for]];
+    const had = target.for !== 'scene' && target.for !== 'session' && !!target.record[PICTURE_PATH[target.for]];
+    const where = target.for === 'session' && target.record.title ? `Session ${target.record.session_number} “${name}”` : `“${name}”`;
     const rows: ThreadCardRow[] = [{
       label: 'Picture',
-      value: target.for === 'scene' ? `A new handout on “${name}”` : had ? `Replaces ${name}’s ${slot}` : `${name}’s ${slot}`,
+      value: target.for === 'scene' || target.for === 'session' ? `A new ${slot} on ${where}` : had ? `Replaces ${name}’s ${slot}` : `${name}’s ${slot}`,
     }];
     const req = pictureRequest(payload);
     if (req) {
       rows.push({ label: 'Shows', value: req.prompt });
-      rows.push({ label: 'References', value: req.people.length ? req.people.map(p => p.name).join(', ') : 'None' });
+      rows.push({ label: 'References', value: req.subjects.length ? req.subjects.map(p => (p.kind === 'location' ? `${p.name} (place)` : p.name)).join(', ') : 'None' });
     }
     return rows;
   }
 
-  /** Keeps the card's picture and puts it on its record, or adds it to the scene's handouts. */
+  /** Keeps the card's picture and puts it on its record, or adds it to the scene's handouts or the session's pictures. */
   async function writePicture(raw: Record<string, unknown>) {
     const target = pictureTarget(raw);
     if (!target) throw new Error('the record it’s for isn’t in this campaign');
@@ -384,11 +393,13 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
     const rec = target.record;
     const base = { ...stripInternalFields(rec), id: rec.id };
 
-    if (target.for === 'scene') {
+    if (target.for === 'scene' || target.for === 'session') {
       const campaignId = campaign.selectedCampaign?.id;
       if (!campaignId) throw new Error('no campaign is open');
       const title = (typeof raw.title === 'string' && raw.title.trim()) || recordName(rec);
-      await Handouts.upsert({ campaign_id: campaignId, scene_id: rec.id, title: title.slice(0, 120), image_path: path, sort_order: handoutOrder() });
+      const home = target.for === 'scene' ? { scene_id: rec.id } : { scene_id: null, session_id: rec.id };
+      await Handouts.upsert({ campaign_id: campaignId, ...home, title: title.slice(0, 120), image_path: path, sort_order: handoutOrder() });
+      handoutsChanged();
       return;
     }
 
