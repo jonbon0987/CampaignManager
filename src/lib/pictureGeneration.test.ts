@@ -169,9 +169,10 @@ describe('generatePicture', () => {
       return new Response(JSON.stringify({ image: btoa('PNG!'), type: 'image/png' }), { status: 200 });
     }));
 
-    const { blob, used } = await generatePicture({ prompt: 'Vex at the docks', style: 'painted', shape: 'wide', people: [person('n1', 'Vex')] });
+    const { blob, used, backup } = await generatePicture({ prompt: 'Vex at the docks', style: 'painted', shape: 'wide', people: [person('n1', 'Vex')] });
 
     expect(used.map(p => p.id)).toEqual(['n1']);
+    expect(backup).toBe(false);
     expect(blob.type).toBe('image/png');
     expect(await blob.text()).toBe('PNG!');
     const sent = JSON.parse(calls.find(c => c.url === '/api/generate-image')!.body!);
@@ -195,10 +196,42 @@ describe('generatePicture', () => {
       .rejects.toThrow(/Today’s free pictures are used up\. They come back at /);
   });
 
-  it('suggests Painted when the realistic version is turned down', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'The image model turned that down. Try rewording the description.', code: 'refused' }), { status: 422 })));
+  it('asks the backup model, without references, when the picture is held back', async () => {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === 'https://signed/n1') return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }));
+      const body = JSON.parse(init!.body as string) as Record<string, unknown>;
+      sent.push(body);
+      return body.model === 'backup'
+        ? new Response(JSON.stringify({ image: btoa('JPG!'), type: 'image/jpeg' }), { status: 200 })
+        : new Response(JSON.stringify({ error: 'turned down', code: 'refused' }), { status: 422 });
+    }));
+
+    const { blob, used, backup } = await generatePicture({ prompt: 'Vex, one eye lost to a bottle', style: 'realistic', shape: 'portrait', framing: 'close', people: [person('n1', 'Vex')] });
+
+    expect(backup).toBe(true);
+    expect(used).toEqual([]);
+    expect(await blob.text()).toBe('JPG!');
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toMatchObject({ prompt: expect.stringMatching(/^Reference image 1 shows Vex/) });
+    expect(sent[0].model).toBeUndefined();
+    expect(sent[1]).toMatchObject({ model: 'backup', references: [], shape: 'portrait' });
+    expect(sent[1].prompt).toMatch(/^Vex, one eye lost to a bottle\n\nClose-up head-and-shoulders/);
+  });
+
+  it('suggests Painted when both models hold back the realistic version', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'The image model turned that down. Try rewording the description.', code: 'refused' }), { status: 422 }));
+    vi.stubGlobal('fetch', fetch);
     await expect(generatePicture({ prompt: 'A one-eyed smith', style: 'realistic', shape: 'portrait', people: [] }))
       .rejects.toThrow(REALISTIC_REFUSED);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('doesn’t ask the backup model for other failures', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'x', code: 'quota' }), { status: 429 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(generatePicture({ prompt: 'A map', style: 'map', shape: 'wide', people: [] })).rejects.toThrow(/used up/);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('passes the server’s message on for other failures', async () => {

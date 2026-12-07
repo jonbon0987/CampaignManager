@@ -13,7 +13,7 @@ import { SegmentedControl } from './SegmentedControl';
 import { usePicturePeople } from '../../hooks/usePicturePeople';
 import { MAX_REFERENCES } from '../../lib/imageRequest';
 import {
-  PICTURE_FRAMINGS, PICTURE_STYLES, findPortraitSubjects, generatePicture,
+  BACKUP_NOTE, PICTURE_FRAMINGS, PICTURE_STYLES, findPortraitSubjects, generatePicture,
   type PictureBrief, type PictureFraming, type PicturePerson, type PictureStyleId,
 } from '../../lib/pictureGeneration';
 
@@ -33,7 +33,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
   const [framing, setFraming] = useState<PictureFraming | undefined>(brief.framing);
   const [added, setAdded] = useState<string[]>([]);
   const [left, setLeft] = useState<Set<string>>(new Set());
-  const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
+  const [result, setResult] = useState<{ blob: Blob; url: string; backup: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -60,8 +60,8 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
     setBusy(true);
     setError('');
     try {
-      const { blob } = await generatePicture({ prompt, style, shape: brief.shape, framing, people: chosen }, ctl.signal);
-      if (!ctl.signal.aborted) setResult({ blob, url: URL.createObjectURL(blob) });
+      const { blob, backup } = await generatePicture({ prompt, style, shape: brief.shape, framing, people: chosen }, ctl.signal);
+      if (!ctl.signal.aborted) setResult({ blob, url: URL.createObjectURL(blob), backup });
     } catch (e) {
       if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'The picture couldn’t be made.');
     } finally {
@@ -148,6 +148,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
             : <span className="img-slot-note">{busy ? 'Painting…' : 'The picture shows up here.'}</span>}
         </div>
       </div>
+      {result?.backup && !busy && <p className="paint-fine paint-backup" role="status">{BACKUP_NOTE}</p>}
       {error && <p className="img-slot-error paint-error" role="alert">{error}</p>}
     </Modal>
   );

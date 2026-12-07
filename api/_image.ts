@@ -7,6 +7,10 @@
  * this can't cost anything. Reference pictures (a character's portrait) go in
  * as input_image_0..3 so the model keeps the character's look.
  *
+ * When Cloudflare's check holds back a picture from that model, the browser
+ * asks again with model "backup", the older FLUX.1 [schnell]: no references,
+ * square only, but it lets through what the main model's check doesn't.
+ *
  * IMAGE_MOCK=1 returns a plain made-up picture without calling Cloudflare, for
  * development and end-to-end runs that shouldn't spend the day's allowance.
  */
@@ -19,6 +23,7 @@ import {
 } from '../src/lib/imageRequest.js';
 
 export const IMAGE_MODEL = process.env.IMAGE_MODEL || '@cf/black-forest-labs/flux-2-klein-4b';
+export const BACKUP_IMAGE_MODEL = process.env.IMAGE_BACKUP_MODEL || '@cf/black-forest-labs/flux-1-schnell';
 
 export class ImageError extends Error {
   constructor(public code: ImageFailureCode, message: string, public status?: number) {
@@ -38,21 +43,31 @@ export async function generateImage(req: ImageRequest): Promise<{ data: Buffer; 
   const token = process.env.CLOUDFLARE_API_TOKEN;
   if (!account || !token) throw new ImageError('setup', imageFailureMessage('setup'));
 
-  const { width, height } = PICTURE_SHAPES[req.shape];
-  const form = new FormData();
-  form.append('prompt', req.prompt);
-  form.append('width', String(width));
-  form.append('height', String(height));
-  req.references.forEach((r, i) => {
-    form.append(`input_image_${i}`, new Blob([Buffer.from(r.data, 'base64')], { type: r.type }), `reference-${i}.${EXT[r.type] ?? 'png'}`);
-  });
+  const backup = req.model === 'backup';
+  let body: FormData | string;
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (backup) {
+    // FLUX.1 [schnell] takes JSON with a prompt and up to 8 steps, and always makes 1024×1024.
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify({ prompt: req.prompt, steps: 8 });
+  } else {
+    const { width, height } = PICTURE_SHAPES[req.shape];
+    const form = new FormData();
+    form.append('prompt', req.prompt);
+    form.append('width', String(width));
+    form.append('height', String(height));
+    req.references.forEach((r, i) => {
+      form.append(`input_image_${i}`, new Blob([Buffer.from(r.data, 'base64')], { type: r.type }), `reference-${i}.${EXT[r.type] ?? 'png'}`);
+    });
+    body = form;
+  }
 
   let res: Response;
   try {
-    res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/${IMAGE_MODEL}`, {
+    res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/ai/run/${backup ? BACKUP_IMAGE_MODEL : IMAGE_MODEL}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: form,
+      headers,
+      body,
       signal: AbortSignal.timeout(55_000),
     });
   } catch (err) {
@@ -61,11 +76,11 @@ export async function generateImage(req: ImageRequest): Promise<{ data: Buffer; 
   }
 
   const text = await res.text();
-  let body: { success?: boolean; errors?: Array<{ code?: number; message?: string }>; result?: { image?: string }; image?: string } | null = null;
-  try { body = JSON.parse(text); } catch { /* not JSON: use the raw text below */ }
+  let reply: { success?: boolean; errors?: Array<{ code?: number; message?: string }>; result?: { image?: string }; image?: string } | null = null;
+  try { reply = JSON.parse(text); } catch { /* not JSON: use the raw text below */ }
 
-  if (!res.ok || body?.success === false) {
-    const detail = body?.errors?.map(e => [e.code, e.message].filter(Boolean).join(': ')).join('; ') || text.slice(0, 300) || res.statusText;
+  if (!res.ok || reply?.success === false) {
+    const detail = reply?.errors?.map(e => [e.code, e.message].filter(Boolean).join(': ')).join('; ') || text.slice(0, 300) || res.statusText;
     const code = classifyImageFailure(res.status, detail);
     const message = code === 'setup'
       ? 'Cloudflare turned down the API token. Check that CLOUDFLARE_API_TOKEN has Workers AI permission and CLOUDFLARE_ACCOUNT_ID is right.'
@@ -73,7 +88,7 @@ export async function generateImage(req: ImageRequest): Promise<{ data: Buffer; 
     throw new ImageError(code, message, res.status);
   }
 
-  const b64 = body?.result?.image ?? body?.image;
+  const b64 = reply?.result?.image ?? reply?.image;
   if (typeof b64 !== 'string' || !b64) throw new ImageError('failed', 'the image service sent back no picture');
   const data = Buffer.from(b64, 'base64');
   return { data, type: sniffImageType(data) ?? 'image/png' };
@@ -84,7 +99,7 @@ export async function generateImage(req: ImageRequest): Promise<{ data: Buffer; 
 // with one dark band per reference picture so a test can see they were sent.
 
 function mockPicture(req: ImageRequest): Buffer {
-  const { width, height } = PICTURE_SHAPES[req.shape];
+  const { width, height } = PICTURE_SHAPES[req.model === 'backup' ? 'square' : req.shape];
   const w = width / 8, h = height / 8;
   let hash = 0;
   for (const ch of req.prompt) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
