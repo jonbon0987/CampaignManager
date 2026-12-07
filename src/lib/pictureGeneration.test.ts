@@ -6,7 +6,7 @@ vi.mock('./db', () => ({ EntityImages: { signedUrls, upload } }));
 vi.mock('./apiClient', () => ({ authHeaders: async () => ({ 'Content-Type': 'application/json' }) }));
 
 import {
-  NO_WRITING, PICTURE_STYLES, REALISTIC_REFUSED, composePrompt, findPortraitSubjects, generatePicture, labelReferences, mentionedPeople, pictureBrief,
+  NO_EXTRA_PEOPLE, NO_WRITING, PICTURE_STYLES, REALISTIC_REFUSED, composePrompt, findPortraitSubjects, generatePicture, labelReferences, mentionedPeople, pictureBrief,
   picturePeople, plainText, type PicturePerson,
 } from './pictureGeneration';
 
@@ -123,6 +123,7 @@ describe('labelReferences and composePrompt', () => {
       expect.stringMatching(/^Reference image 1 shows Vex\./),
       'Vex at the docks',
       'Pen-and-ink sketch with a light wash, on aged paper.',
+      NO_EXTRA_PEOPLE,
       NO_WRITING,
     ]);
   });
@@ -130,7 +131,14 @@ describe('labelReferences and composePrompt', () => {
   it('frames a portrait as asked, and leaves other pictures to the description', () => {
     expect(composePrompt('Vex', 'painted', [], 'close').split('\n\n')[1]).toMatch(/^Close-up head-and-shoulders portrait/);
     expect(composePrompt('Vex', 'painted', [], 'full').split('\n\n')[1]).toMatch(/^Full-length figure/);
-    expect(composePrompt('The docks', 'painted', []).split('\n\n')).toHaveLength(3);
+    expect(composePrompt('The docks', 'painted', []).split('\n\n')).toHaveLength(4);
+  });
+
+  it('keeps other people out unless the description asks for them', () => {
+    const parts = composePrompt('Portrait of Vex, fence.', 'realistic', [], 'close').split('\n\n');
+    expect(parts.at(-2)).toBe(NO_EXTRA_PEOPLE);
+    expect(NO_EXTRA_PEOPLE).toMatch(/no other people/);
+    expect(NO_EXTRA_PEOPLE).toMatch(/unless the description asks for them/);
   });
 
   it('asks for no names or other writing in the picture', () => {
@@ -147,7 +155,7 @@ describe('labelReferences and composePrompt', () => {
   });
 
   it('has a high fantasy style', () => {
-    expect(composePrompt('Vex on a cliff', 'high-fantasy', []).split('\n\n')).toEqual(['Vex on a cliff', expect.stringMatching(/^Epic high fantasy art/), NO_WRITING]);
+    expect(composePrompt('Vex on a cliff', 'high-fantasy', []).split('\n\n')).toEqual(['Vex on a cliff', expect.stringMatching(/^Epic high fantasy art/), NO_EXTRA_PEOPLE, NO_WRITING]);
   });
 
   it('keeps the whole thing within the limit', () => {
