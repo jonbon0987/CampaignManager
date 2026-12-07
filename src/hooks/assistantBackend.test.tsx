@@ -18,6 +18,17 @@ const h = vi.hoisted(() => ({
 vi.mock('../context/CampaignContext', () => ({ useCampaign: () => h.campaign.value }));
 vi.mock('../context/WorldContext', () => ({ useWorld: () => ({}) }));
 vi.mock('../context/items', () => ({ useItems: () => h.items.value }));
+const pic = vi.hoisted(() => ({ take: vi.fn(), save: vi.fn(), handout: vi.fn(), remove: vi.fn() }));
+vi.mock('../lib/pictureCache', () => ({ takePicture: pic.take }));
+vi.mock('../lib/pictureGeneration', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/pictureGeneration')>(),
+  savePicture: pic.save,
+}));
+vi.mock('../lib/db', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/db')>(),
+  Handouts: { upsert: pic.handout },
+  EntityImages: { remove: pic.remove },
+}));
 
 import { useCampaignAssistantBackend } from './assistantBackend';
 
@@ -471,5 +482,79 @@ describe('campaign assistant — items, coin, rules and settings', () => {
     expect(prompt).toContain('+250 gp — Vault [id:l-1]');
     expect(prompt).toContain('Flanking: Advantage. [id:r-1]');
     expect(prompt).toContain('In-world date: 10 Month 1 1492');
+  });
+});
+
+describe('campaign assistant — pictures', () => {
+  const vex = makeNPC({ id: 'n-vex', name: 'Vex', role: 'fence', description: 'Wiry.', portrait_path: 'u/vex.webp' });
+  const kutter = makePC({ id: 'p-kut', character_name: 'Kutter', race: 'Half-orc', class: 'Ranger', portrait_path: 'u/kut.webp' });
+  const tom = makeNPC({ id: 'n-tom', name: 'Old Tom', portrait_path: null });
+  const picture = (payload: Record<string, unknown>) => ({ type: 'makePicture', payload } as unknown as PendingAction);
+
+  beforeEach(() => {
+    pic.take.mockReset().mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    pic.save.mockReset().mockResolvedValue('u/made.webp');
+    pic.handout.mockReset().mockResolvedValue({});
+    pic.remove.mockReset().mockResolvedValue(undefined);
+    h.campaign.value = makeCampaignContext({
+      selectedCampaign: { id: 'camp-1', name: 'Test' },
+      npcs: [vex, tom], pcs: [kutter],
+      locations: [makeLocation({ id: 'loc-1', name: 'Saltmarsh', map_path: null })],
+      scenes: [makeScene('sc-1', { title: 'The Drowned Bell' })],
+      upsertNPC: vi.fn().mockResolvedValue({}),
+      upsertLocation: vi.fn().mockResolvedValue({}),
+    });
+  });
+
+  it('sends the record’s own portrait and anyone named who has one', () => {
+    const req = backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: 'Vex haggles with Kutter and Old Tom', subjects: [] });
+    expect(req).toMatchObject({ style: 'painted', shape: 'portrait' });
+    expect(req!.people.map(p => p.id)).toEqual(['n-vex', 'p-kut']);
+  });
+
+  it('makes a place an old map unless told otherwise', () => {
+    expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town' })).toMatchObject({ style: 'map', shape: 'wide', people: [] });
+    expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town', style: 'painted' })).toMatchObject({ style: 'painted' });
+  });
+
+  it('has no picture for a record that isn’t in the campaign, or with nothing to show', () => {
+    expect(backend().pictureRequest!({ for: 'npc', id: 'nobody', prompt: 'x' })).toBeNull();
+    expect(backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: '  ' })).toBeNull();
+  });
+
+  it('puts a new portrait on the NPC, keeping the rest, and removes the one it replaced', async () => {
+    await backend().applyChatAction(picture({ for: 'npc', id: 'n-vex', prompt: 'Vex at dusk' }));
+    expect(pic.take).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'Vex at dusk', shape: 'portrait' }));
+    expect(cc().upsertNPC).toHaveBeenCalledWith(expect.objectContaining({ id: 'n-vex', name: 'Vex', role: 'fence', description: 'Wiry.', portrait_path: 'u/made.webp' }));
+    expect(pic.remove).toHaveBeenCalledWith(['u/vex.webp']);
+  });
+
+  it('adds a scene’s picture to its handouts', async () => {
+    await backend().applyChatAction(picture({ for: 'scene', id: 'sc-1', prompt: 'The bell tower in a storm', title: 'The bell tower' }));
+    expect(pic.handout).toHaveBeenCalledWith(expect.objectContaining({ campaign_id: 'camp-1', scene_id: 'sc-1', title: 'The bell tower', image_path: 'u/made.webp' }));
+    expect(cc().upsertNPC).not.toHaveBeenCalled();
+  });
+
+  it('fails legibly when the record isn’t there', async () => {
+    await expect(backend().applyChatAction(picture({ for: 'pc', id: 'gone', prompt: 'x' }))).rejects.toThrow('the record it’s for isn’t in this campaign');
+  });
+
+  it('says on its card what the picture is for, what it shows and whose portraits go along', () => {
+    const b = backend();
+    expect(b.lookupExisting('makePicture', 'n-vex')).toMatchObject({ id: 'n-vex' });
+    expect(b.lookupExisting('makePicture', 'sc-1')).toBeNull();
+    expect(b.cardRows!('makePicture', null, { for: 'npc', id: 'n-vex', prompt: 'Vex and Kutter' })).toEqual([
+      { label: 'Picture', value: 'Replaces Vex’s portrait' },
+      { label: 'Shows', value: 'Vex and Kutter' },
+      { label: 'References', value: 'Vex, Kutter' },
+    ]);
+    expect(b.cardRows!('makePicture', null, { for: 'scene', id: 'sc-1', prompt: 'A storm' })[0]).toEqual({ label: 'Picture', value: 'A new handout on “The Drowned Bell”' });
+  });
+
+  it('tells the model how to ask for a picture, and who has a portrait', () => {
+    const prompt = backend().buildSystemPrompt();
+    expect(prompt).toContain('"type": "makePicture"');
+    expect(prompt).toMatch(/Vex \(fence[^\n]*\) \[has portrait\] \[id:n-vex\]/);
+    expect(prompt).not.toMatch(/Old Tom[^\n]*\[has portrait\]/);
   });
 });

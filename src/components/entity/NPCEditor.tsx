@@ -20,6 +20,8 @@ import { SessionHistory } from '../session/SessionHistory';
 import { SessionUpdateBand } from '../session/SessionUpdateBand';
 import { useCanonLock } from './useCanonLock';
 import { ImageSlot } from '../ui/ImageSlot';
+import { pictureBrief } from '../../lib/pictureGeneration';
+import { useOutsideValue } from '../../hooks/useOutsideValue';
 import { useOptionalSections } from './useOptionalSections';
 import { AddSections } from './AddSections';
 import type { EntityCanon, EntityScope } from './types';
@@ -118,6 +120,8 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
   });
 
   const set = <K extends keyof NPCFields>(key: K, val: NPCFields[K]) => setForm(f => ({ ...f, [key]: val }));
+  // A picture the assistant put on this record shows here, and isn't saved over.
+  useOutsideValue(npc.portrait_path, v => set('portrait_path', v));
 
   // A character sheet (or a creature's stat block) onto this NPC and its stat sheet.
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -182,7 +186,8 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
             <input className="as-sub" value={form.role ?? ''} onChange={e => set('role', e.target.value || null)} placeholder="Role or title…" maxLength={limitFor('npcs', 'role')} aria-label="Role" />
           </fieldset>
         </div>
-        <ImageSlot path={form.portrait_path} onChange={p => set('portrait_path', p)} label="Portrait" disabled={locked} />
+        <ImageSlot path={form.portrait_path} onChange={p => set('portrait_path', p)} label="Portrait" disabled={locked}
+          generate={() => pictureBrief({ kind: 'npc', record: { ...form, id: npc.id } })} />
       </div>
 
       <fieldset className="as-fieldset" disabled={locked}>

@@ -9,6 +9,7 @@ import { useDeletedToast } from './useDeletedToast';
 import { RESTORED_EVENT } from '../lib/trash';
 import { Handouts } from '../lib/db';
 import { uploadImage } from '../lib/images';
+import { savePicture } from '../lib/pictureGeneration';
 import type { Handout } from '../lib/database.types';
 
 const titleFrom = (file: File) => file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 120);
@@ -55,6 +56,14 @@ export function useHandouts(sceneIds: string[]) {
     }
   }, [selectedCampaignId, toast]);
 
+  /** Keeps a generated picture as a new handout on the scene. Throws so the dialog can say why. */
+  const addGenerated = useCallback(async (sceneId: string, picture: Blob, title: string) => {
+    if (!selectedCampaignId) throw new Error('Pick a campaign first.');
+    const image_path = await savePicture(picture);
+    const saved = await Handouts.upsert({ campaign_id: selectedCampaignId, scene_id: sceneId, title: title.trim().slice(0, 120) || 'Picture', image_path, sort_order: Date.now() % 2_000_000_000 });
+    setHandouts(prev => [...(prev ?? []), saved]);
+  }, [selectedCampaignId]);
+
   const rename = useCallback(async (h: Handout, title: string) => {
     if (title === h.title) return;
     setHandouts(prev => prev?.map(x => (x.id === h.id ? { ...x, title } : x)) ?? prev);
@@ -77,5 +86,5 @@ export function useHandouts(sceneIds: string[]) {
     }
   }, [confirm, toast, deletedToast]);
 
-  return { handouts, adding, add, rename, remove };
+  return { handouts, adding, add, addGenerated, rename, remove };
 }

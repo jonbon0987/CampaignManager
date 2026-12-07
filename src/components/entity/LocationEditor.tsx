@@ -15,6 +15,8 @@ import { SessionHistory } from '../session/SessionHistory';
 import { SessionUpdateBand } from '../session/SessionUpdateBand';
 import { useCanonLock } from './useCanonLock';
 import { ImageSlot } from '../ui/ImageSlot';
+import { pictureBrief } from '../../lib/pictureGeneration';
+import { useOutsideValue } from '../../hooks/useOutsideValue';
 import { MapPins } from './MapPins';
 import { pinsOf } from '../../lib/mapPins';
 import { ReadAloudField } from '../ui/ReadAloudBlock';
@@ -78,6 +80,8 @@ export function LocationEditor({ location, scope, allLocations, save, remove, on
 
   const sections = useOptionalSections<Optional>({ map: !!form.map_path, read: !isEmpty(form.read_aloud), history: !isEmpty(form.history), notes: !isEmpty(form.dm_notes) });
   const set = <K extends keyof LocationFields>(key: K, val: LocationFields[K]) => setForm(f => ({ ...f, [key]: val }));
+  // A picture the assistant put on this record shows here, and isn't saved over.
+  useOutsideValue(location.map_path, v => set('map_path', v));
 
   const forbidden = useMemo(() => insideOf(location.id, allLocations), [location.id, allLocations]);
   const parentOptions = allLocations.filter(l => !forbidden.has(l.id)).sort((a, b) => a.name.localeCompare(b.name));
@@ -156,6 +160,7 @@ export function LocationEditor({ location, scope, allLocations, save, remove, on
           <div className="as-fl">
             <span className="as-ll">Map</span>
             <ImageSlot path={form.map_path} label="Map" shape="wide" disabled={locked}
+              generate={() => pictureBrief({ kind: 'location', record: form })}
               onChange={p => setForm(f => ({ ...f, map_path: p, map_pins: p ? f.map_pins : [] }))}
               frame={(url, viewFull) => (
                 <MapPins url={url} pins={pinsOf(form.map_pins)} onChange={pins => set('map_pins', pins as unknown as Json)} places={pinPlaces}

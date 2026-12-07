@@ -13,6 +13,8 @@ import { OverflowMenu } from '../ui/OverflowMenu';
 import { SaveStatusIndicator } from '../ui/SaveStatusIndicator';
 import { SlashField } from '../ui/SlashField';
 import { ImageSlot } from '../ui/ImageSlot';
+import { pictureBrief } from '../../lib/pictureGeneration';
+import { useOutsideValue } from '../../hooks/useOutsideValue';
 import { GiveItem } from '../items/GiveItem';
 import { HoldingList } from '../items/HoldingList';
 import { useOptionalSections } from './useOptionalSections';
@@ -47,6 +49,8 @@ export function ItemEditor({ item, save, remove, onDeleted }: {
   const sections = useOptionalSections<Optional>({ notes: !isEmpty(form.dm_notes) });
 
   const set = <K extends keyof ItemFields>(key: K, val: ItemFields[K]) => setForm(f => ({ ...f, [key]: val }));
+  // A picture the assistant put on this record shows here, and isn't saved over.
+  useOutsideValue(item.image_path, v => set('image_path', v));
   const holdings = ctx?.holdings.filter(h => h.item_id === item.id) ?? [];
 
   const handleDelete = async () => {
@@ -75,7 +79,8 @@ export function ItemEditor({ item, save, remove, onDeleted }: {
           <input className="as-sub" value={form.value ?? ''} onChange={e => set('value', e.target.value || null)} placeholder="Worth… (e.g. 50 gp)"
             maxLength={limitFor('items', 'value')} aria-label="Value" />
         </div>
-        <ImageSlot path={form.image_path} onChange={p => set('image_path', p)} label="Picture" />
+        <ImageSlot path={form.image_path} onChange={p => set('image_path', p)} label="Picture"
+          generate={() => pictureBrief({ kind: 'item', record: form })} />
       </div>
 
       <div className="as-meta">
