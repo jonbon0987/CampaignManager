@@ -1,16 +1,41 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronDown, X, Search } from 'lucide-react';
 
-interface Option {
+interface Heading {
+  id: string;
+  label: string;
+  /** Small text at the right of the heading, such as a status. */
+  note?: string;
+}
+
+export interface SelectOption {
   id: string;
   label: string;
   detail?: string;
+  /** The heading the option is listed under. Options under one heading must
+   *  be next to each other in `options`; search matches the heading too. */
+  group?: Heading;
+  /** A second heading inside the group, such as a module's part. */
+  subgroup?: Heading;
 }
+
+/** Runs of options that share a group, each option keeping its place in the flat list. */
+function groupRuns(options: SelectOption[]) {
+  const runs: { group?: Heading; items: { opt: SelectOption; index: number }[] }[] = [];
+  options.forEach((opt, index) => {
+    const last = runs[runs.length - 1];
+    if (last && last.group?.id === opt.group?.id) last.items.push({ opt, index });
+    else runs.push({ group: opt.group, items: [{ opt, index }] });
+  });
+  return runs;
+}
+
+const HEADING_HEIGHT = 26;
 
 interface SearchableSelectProps {
   value: string | null;
   onChange: (id: string | null) => void;
-  options: Option[];
+  options: SelectOption[];
   placeholder?: string;
   allowClear?: boolean;
   searchPlaceholder?: string;
@@ -37,10 +62,10 @@ export function SearchableSelect({
     if (!search.trim()) return options;
     const q = search.toLowerCase();
     return options.filter(o =>
-      o.label.toLowerCase().includes(q) ||
-      (o.detail && o.detail.toLowerCase().includes(q))
+      [o.label, o.detail, o.group?.label, o.subgroup?.label].some(t => t?.toLowerCase().includes(q))
     );
   }, [options, search]);
+  const grouped = options.some(o => o.group);
 
   // Reset highlight when filtered list changes
   useEffect(() => {
@@ -95,6 +120,41 @@ export function SearchableSelect({
         setOpen(false);
       }
     }
+  };
+
+  const renderOption = (opt: SelectOption, i: number, indent: number) => {
+    const adjustedIndex = allowClear ? i + 1 : i;
+    const isHighlighted = adjustedIndex === highlightIndex || (!allowClear && i === highlightIndex);
+    return (
+      <button
+        key={opt.id}
+        type="button"
+        data-option
+        onClick={() => { onChange(opt.id); setOpen(false); }}
+        style={{
+          display: 'block',
+          width: '100%',
+          background: isHighlighted ? 'var(--paper-2)' : 'none',
+          border: 'none',
+          color: opt.id === value ? 'var(--gold)' : 'var(--ink)',
+          textAlign: 'left',
+          padding: `6px 8px 6px ${indent}px`,
+          fontSize: 'var(--fs-sm)',
+          cursor: 'pointer',
+          borderRadius: 'var(--radius)',
+          fontFamily: 'var(--serif)',
+          // Keyboard scrolling keeps the option clear of the sticky heading.
+          scrollMarginTop: grouped ? HEADING_HEIGHT : undefined,
+        }}
+        onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--paper-2)'; setHighlightIndex(i); }}
+        onMouseLeave={e => { if (!isHighlighted) e.currentTarget.style.backgroundColor = 'transparent'; }}
+      >
+        <div>{opt.label}</div>
+        {opt.detail && (
+          <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-3)', marginTop: 2 }}>{opt.detail}</div>
+        )}
+      </button>
+    );
   };
 
   return (
@@ -181,7 +241,7 @@ export function SearchableSelect({
           {/* Options list */}
           <div
             ref={listRef}
-            style={{ maxHeight: 240, overflowY: 'auto', padding: 4 }}
+            style={{ maxHeight: grouped ? 340 : 240, overflowY: 'auto', padding: 4 }}
           >
             {allowClear && (
               <button
@@ -213,38 +273,41 @@ export function SearchableSelect({
                 No matches
               </div>
             )}
-            {filtered.map((opt, i) => {
-              const adjustedIndex = allowClear ? i + 1 : i;
-              const isHighlighted = adjustedIndex === highlightIndex || (!allowClear && i === highlightIndex);
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-option
-                  onClick={() => { onChange(opt.id); setOpen(false); }}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    background: isHighlighted ? 'var(--paper-2)' : 'none',
-                    border: 'none',
-                    color: opt.id === value ? 'var(--gold)' : 'var(--ink)',
-                    textAlign: 'left',
-                    padding: '6px 8px',
-                    fontSize: 'var(--fs-sm)',
-                    cursor: 'pointer',
-                    borderRadius: 'var(--radius)',
-                    fontFamily: 'var(--serif)',
-                  }}
-                  onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--paper-2)'; setHighlightIndex(i); }}
-                  onMouseLeave={e => { if (!isHighlighted) e.currentTarget.style.backgroundColor = 'transparent'; }}
-                >
-                  <div>{opt.label}</div>
-                  {opt.detail && (
-                    <div style={{ fontSize: 'var(--fs-label)', color: 'var(--ink-3)', marginTop: 2 }}>{opt.detail}</div>
-                  )}
-                </button>
-              );
-            })}
+            {grouped
+              ? groupRuns(filtered).map((run, r) => (
+                  <div key={run.group?.id ?? `run-${r}`} role="group" aria-label={run.group?.label}>
+                    {run.group && (
+                      <div style={{
+                        position: 'sticky', top: -4, zIndex: 1,
+                        display: 'flex', alignItems: 'baseline', gap: 8,
+                        height: HEADING_HEIGHT, padding: '7px 8px 0',
+                        margin: r > 0 ? '6px 0 0' : 0,
+                        backgroundColor: 'var(--paper)',
+                        borderBottom: '1px solid var(--rule-soft)',
+                        fontFamily: 'var(--mono)', fontSize: 'var(--fs-micro)', letterSpacing: '0.15em',
+                        textTransform: 'uppercase', color: 'var(--gold)',
+                      }}>
+                        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{run.group.label}</span>
+                        {run.group.note && <span style={{ color: 'var(--ink-3)', letterSpacing: '0.1em', flexShrink: 0 }}>{run.group.note}</span>}
+                      </div>
+                    )}
+                    {run.items.map(({ opt, index }, k) => {
+                      const sub = opt.subgroup;
+                      const newSub = sub && sub.id !== run.items[k - 1]?.opt.subgroup?.id;
+                      return (
+                        <div key={opt.id}>
+                          {newSub && (
+                            <div style={{ padding: '8px 8px 2px', fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: 'var(--fs-xs)', color: 'var(--ink-2)' }}>
+                              {sub.label}
+                            </div>
+                          )}
+                          {renderOption(opt, index, sub ? 20 : 8)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))
+              : filtered.map((opt, i) => renderOption(opt, i, 8))}
           </div>
         </div>
       )}

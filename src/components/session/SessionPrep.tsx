@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
 import { useCampaign } from '../../context/CampaignContext';
 import { useOpenRecord } from '../../context/NavigationContext';
 import { SlashField } from '../ui/SlashField';
-import { SearchableSelect } from '../ui/SearchableSelect';
+import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 import { IconButton } from '../ui/IconButton';
 import { HandoutGallery } from '../handouts/HandoutGallery';
 import { useHandouts } from '../../hooks/useHandouts';
@@ -19,12 +19,16 @@ import { PrepSheet } from './PrepSheet';
 import { Button } from '../ui/Button';
 import { limitFor } from '../../lib/fieldLimits';
 import { clip, formatSessionDate, lastPlayed, planIds, plainText, prepDone, withPlanIds, PREP_PARTS, sessionName, type PrepPart } from '../../lib/sessionLifecycle';
-import type { Session, SessionPlan } from '../../lib/database.types';
+import type { Module, Session, SessionPlan } from '../../lib/database.types';
 import type { Tab } from '../../App';
 
 const threadState = (h: { state: string | null; is_active: boolean }) => h.state ?? (h.is_active ? 'active' : 'resolved');
 
 interface Linked { id: string; label: string; detail?: string; open?: () => void }
+
+/** Modules being played come first in the scene picker, finished ones last. */
+const MODULE_RANK: Record<Module['status'], number> = { active: 0, planned: 1, completed: 2 };
+const STATUS_LABEL: Record<Module['status'], string> = { active: 'Active', planned: 'Planned', completed: 'Completed' };
 
 function PlanList({ id, glyph, title, hint, items, options, addLabel, empty, onAdd, onRemove, children }: {
   id: PrepPart;
@@ -32,7 +36,7 @@ function PlanList({ id, glyph, title, hint, items, options, addLabel, empty, onA
   title: string;
   hint?: string;
   items: Linked[];
-  options: { id: string; label: string; detail?: string }[];
+  options: SelectOption[];
   addLabel: string;
   empty: string;
   onAdd: (id: string) => void;
@@ -134,9 +138,29 @@ export function SessionPrep({ session, sessions, plan, prepNotes, onPlan, onPrep
     .filter(h => threadState(h) !== 'resolved' && clockOf(h))
     .sort((a, b) => (b.clock_filled ?? 0) / (b.clock_size ?? 1) - (a.clock_filled ?? 0) / (a.clock_size ?? 1));
 
-  const sceneOptions = scenes
-    .filter(s => !ids('agenda').includes(s.id))
-    .map(s => ({ id: s.id, label: s.title, detail: sceneWhere.get(s.id)?.path }));
+  // Every scene not on the agenda, under its module and part in running order,
+  // the modules being played first.
+  const sceneOptions = useMemo(() => {
+    const picked = new Set(planIds(plan, 'agenda'));
+    const bySort = <T extends { sort_order: number }>(a: T, b: T) => a.sort_order - b.sort_order;
+    const out: SelectOption[] = [];
+    const listed = new Set<string>();
+    for (const mod of [...modules].sort((a, b) => MODULE_RANK[a.status] - MODULE_RANK[b.status])) {
+      const group = { id: mod.id, label: `${mod.chapter ? `${mod.chapter}. ` : ''}${mod.title || 'Untitled module'}`, note: STATUS_LABEL[mod.status] };
+      for (const sub of submodules.filter(s => s.module_id === mod.id).sort(bySort)) {
+        const subgroup = { id: sub.id, label: sub.title || 'Untitled part' };
+        for (const sc of scenes.filter(s => s.submodule_id === sub.id).sort(bySort)) {
+          listed.add(sc.id);
+          if (!picked.has(sc.id)) out.push({ id: sc.id, label: sc.title || 'Untitled scene', group, subgroup });
+        }
+      }
+    }
+    // A scene whose part or module isn't loaded still has to be pickable.
+    for (const sc of scenes) {
+      if (!listed.has(sc.id) && !picked.has(sc.id)) out.push({ id: sc.id, label: sc.title || 'Untitled scene', group: { id: '__other', label: 'Other scenes' } });
+    }
+    return out;
+  }, [plan, modules, submodules, scenes]);
   const threadOptions = hooks
     .filter(h => threadState(h) !== 'resolved' && !ids('threads').includes(h.id))
     .map(h => ({ id: h.id, label: h.title, detail: threadState(h) }));
