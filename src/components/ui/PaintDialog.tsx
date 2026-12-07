@@ -1,6 +1,6 @@
-// Makes a picture for a record: say what it shows, pick a style, check whose
-// portraits go along as references, then Generate, Try again until it's right,
-// and Use this. Pictures are free (FLUX.2 on Cloudflare's free tier), so the
+// Makes a picture for a record: say what it shows, pick a style, check which
+// portraits and place pictures go along as references, then Generate, Try
+// again until it's right, and Use this. Pictures are free (FLUX.2 on Cloudflare's free tier), so the
 // limit is only how many a day.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -10,11 +10,11 @@ import { Button } from './Button';
 import { ImageThumb } from './ImageThumb';
 import { Select, Textarea } from './Input';
 import { SegmentedControl } from './SegmentedControl';
-import { usePicturePeople } from '../../hooks/usePicturePeople';
+import { usePictureSubjects } from '../../hooks/usePictureSubjects';
 import { MAX_REFERENCES } from '../../lib/imageRequest';
 import {
-  BACKUP_NOTE, PICTURE_FRAMINGS, PICTURE_STYLES, findPortraitSubjects, generatePicture,
-  type PictureBrief, type PictureFraming, type PicturePerson, type PictureStyleId,
+  BACKUP_NOTE, PICTURE_FRAMINGS, PICTURE_STYLES, findReferences, generatePicture, takesPlaces,
+  type PictureBrief, type PictureFraming, type PictureStyleId, type PictureSubject,
 } from '../../lib/pictureGeneration';
 
 /** Prompts longer than this leave no room for the reference labels and style. */
@@ -27,7 +27,8 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
   onUse: (blob: Blob) => Promise<void>;
   onClose: () => void;
 }) {
-  const people = usePicturePeople();
+  const subjects = usePictureSubjects();
+  const places = takesPlaces(brief.kind);
   const [prompt, setPrompt] = useState(brief.prompt.slice(0, PROMPT_LIMIT));
   const [style, setStyle] = useState<PictureStyleId>(brief.style);
   const [framing, setFraming] = useState<PictureFraming | undefined>(brief.framing);
@@ -41,12 +42,12 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
   const styleLabel = useId();
   const framingLabel = useId();
 
-  // Whose portraits go along: picked again as the description changes, less anyone left out.
+  // Which pictures go along: picked again as the description changes, less any left out.
   const chosen = useMemo(
-    () => findPortraitSubjects(prompt, [...added, ...brief.subjectIds], people.filter(p => !left.has(p.id)), brief.selfId),
-    [prompt, added, brief.subjectIds, brief.selfId, people, left],
+    () => findReferences(prompt, [...added, ...brief.subjectIds], subjects.filter(p => !left.has(p.id)), brief.selfId, places),
+    [prompt, added, brief.subjectIds, brief.selfId, subjects, left, places],
   );
-  const others = people.filter(p => p.portrait && !chosen.includes(p));
+  const others = subjects.filter(p => p.image && (places || p.kind !== 'location') && !chosen.includes(p));
 
   useEffect(() => () => {
     abort.current?.abort();
@@ -60,7 +61,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
     setBusy(true);
     setError('');
     try {
-      const { blob, backup } = await generatePicture({ prompt, style, shape: brief.shape, framing, people: chosen }, ctl.signal);
+      const { blob, backup } = await generatePicture({ prompt, style, shape: brief.shape, framing, subjects: chosen }, ctl.signal);
       if (!ctl.signal.aborted) setResult({ blob, url: URL.createObjectURL(blob), backup });
     } catch (e) {
       if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'The picture couldn’t be made.');
@@ -82,7 +83,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
     }
   };
 
-  const leaveOut = (p: PicturePerson) => {
+  const leaveOut = (p: PictureSubject) => {
     setLeft(prev => new Set(prev).add(p.id));
     setAdded(prev => prev.filter(id => id !== p.id));
   };
@@ -123,20 +124,29 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
           )}
           <div>
             <span className="cm-label">Reference pictures</span>
-            <p className="paint-fine">Portraits of the PCs and NPCs in the picture, so they keep their look. Up to {MAX_REFERENCES}.</p>
+            <p className="paint-fine">
+              {places
+                ? `Portraits of the PCs and NPCs in the picture, and a picture of the place, so they keep their look. Up to ${MAX_REFERENCES}, one of them a place.`
+                : `Portraits of the PCs and NPCs in the picture, so they keep their look. Up to ${MAX_REFERENCES}.`}
+            </p>
             <ul className="paint-refs" aria-label="Reference pictures">
               {chosen.map(p => (
                 <li key={p.id} className="paint-ref">
-                  <ImageThumb path={p.portrait} />
+                  <ImageThumb path={p.image} />
                   <span>{p.name}</span>
                   <button type="button" className="paint-ref-x" onClick={() => leaveOut(p)} disabled={busy} aria-label={`Leave out ${p.name}`} title="Leave out">×</button>
                 </li>
               ))}
-              {chosen.length === 0 && <li className="paint-fine">{others.length ? 'None. Name someone, or add them here.' : 'No PCs or NPCs have a portrait yet.'}</li>}
+              {chosen.length === 0 && (
+                <li className="paint-fine">
+                  {others.length ? `None. Name ${places ? 'someone or somewhere' : 'someone'}, or add them here.`
+                    : places ? 'No PCs, NPCs or places have a picture yet.' : 'No PCs or NPCs have a portrait yet.'}
+                </li>
+              )}
             </ul>
             {chosen.length < MAX_REFERENCES && others.length > 0 && (
               <Select aria-label="Add a reference picture" value="" onChange={e => { if (e.target.value) bringIn(e.target.value); }} disabled={busy}>
-                <option value="">+ Add someone…</option>
+                <option value="">{places ? '+ Add a character or place…' : '+ Add someone…'}</option>
                 {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             )}

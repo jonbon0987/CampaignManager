@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  extractBlock, stripBlocks, parseCompleteObjects, parsePlanBlock, splitAnnotations,
+  extractBlock, stripBlocks, parseCompleteObjects, parsePlanBlock, splitAnnotations, withPayload,
 } from './assistantParse';
 
 describe('extractBlock', () => {
@@ -97,5 +97,20 @@ describe('splitAnnotations', () => {
   it('drops annotations of the wrong type', () => {
     const { meta } = splitAnnotations({ type: 'x', confidence: '0.9', step: 'two' });
     expect(meta).toEqual({ reasoning: undefined, confidence: undefined, step: undefined });
+  });
+});
+
+describe('withPayload', () => {
+  it('reads fields written beside "type" as the payload', () => {
+    expect(withPayload({ type: 'makePicture', for: 'session', id: 's4', prompt: 'A fight', places: ['l1'] }))
+      .toEqual({ type: 'makePicture', payload: { for: 'session', id: 's4', prompt: 'A fight', places: ['l1'] } });
+  });
+  it('leaves an action that has a payload, a delete, or nothing else alone', () => {
+    const upsert = { type: 'upsertNPC', payload: { name: 'Sable' } };
+    expect(withPayload(upsert)).toBe(upsert);
+    const del = { type: 'deleteNPC', id: 'n1', label: 'Sable' };
+    expect(withPayload(del)).toBe(del);
+    const bare = { type: 'upsertNPC' };
+    expect(withPayload(bare)).toBe(bare);
   });
 });

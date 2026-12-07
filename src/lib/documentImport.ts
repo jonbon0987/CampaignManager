@@ -66,12 +66,15 @@ export type ImportAction =
   | ImportActionBase<'upsertCampaign', Pick<CampaignInsert, 'rules_edition' | 'levelling' | 'session_repeat' | 'world_date'>>
   | ImportActionBase<'makePicture', PicturePayload>;
 
-/** A picture the assistant makes for a record (or a scene's handouts): see assistantBackend. */
+/** A picture the assistant makes for a record (or a scene's handouts, or a session's pictures): see assistantBackend. */
 export interface PicturePayload {
-  for: 'npc' | 'pc' | 'location' | 'item' | 'scene';
+  for: 'npc' | 'pc' | 'location' | 'item' | 'scene' | 'session';
   id: string;
   prompt: string;
+  /** The PCs and NPCs in the picture: their portraits go along as references. */
   subjects?: string[];
+  /** Where it happens: the place's own picture goes along as a reference. */
+  places?: string[];
   style?: string;
   /** For a PC or NPC portrait: 'close' (head and shoulders, the default) or 'full' (full body). */
   framing?: string;

@@ -5,14 +5,14 @@
 // Nothing here survives a reload: Apply then simply paints a fresh picture.
 
 import { useSyncExternalStore } from 'react';
-import { generatePicture, type PicturePerson, type PictureRequest } from './pictureGeneration';
+import { generatePicture, type PictureRequest, type PictureSubject } from './pictureGeneration';
 
 export interface PictureEntry {
   state: 'painting' | 'done' | 'failed';
   blob?: Blob;
   url?: string;
-  /** Whose portraits went along as references. */
-  used?: PicturePerson[];
+  /** Whose pictures went along as references. */
+  used?: PictureSubject[];
   /** Made by the backup model, without references, after Cloudflare held back the main one. */
   backup?: boolean;
   error?: string;
@@ -32,7 +32,7 @@ function set(key: string, entry: PictureEntry) {
 }
 
 export function pictureKey(req: PictureRequest): string {
-  return JSON.stringify([req.prompt, req.style, req.shape, req.framing ?? null, req.people.map(p => p.id)]);
+  return JSON.stringify([req.prompt, req.style, req.shape, req.framing ?? null, req.subjects.map(p => p.id)]);
 }
 
 export function peekPicture(key: string): PictureEntry | undefined {

@@ -105,3 +105,15 @@ export function splitAnnotations(raw: Record<string, unknown>): {
     },
   };
 }
+
+/**
+ * The model sometimes writes an action's fields beside "type" instead of
+ * inside "payload" ({ "type": "makePicture", "for": "session", "id": … }).
+ * Reads those as its payload rather than dropping the action. A delete keeps
+ * its own flat shape (id and label).
+ */
+export function withPayload(action: Record<string, unknown>): Record<string, unknown> {
+  if (action.payload !== undefined || typeof action.type !== 'string' || action.type.startsWith('delete')) return action;
+  const { type, ...fields } = action;
+  return Object.keys(fields).length > 0 ? { type, payload: fields } : action;
+}

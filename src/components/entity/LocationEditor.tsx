@@ -160,7 +160,7 @@ export function LocationEditor({ location, scope, allLocations, save, remove, on
           <div className="as-fl">
             <span className="as-ll">Map</span>
             <ImageSlot path={form.map_path} label="Map" shape="wide" disabled={locked}
-              generate={() => pictureBrief({ kind: 'location', record: form })}
+              generate={() => pictureBrief({ kind: 'location', record: { ...form, id: location.id } })}
               onChange={p => setForm(f => ({ ...f, map_path: p, map_pins: p ? f.map_pins : [] }))}
               frame={(url, viewFull) => (
                 <MapPins url={url} pins={pinsOf(form.map_pins)} onChange={pins => set('map_pins', pins as unknown as Json)} places={pinPlaces}
