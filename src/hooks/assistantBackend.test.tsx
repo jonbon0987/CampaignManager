@@ -508,8 +508,14 @@ describe('campaign assistant — pictures', () => {
 
   it('sends the record’s own portrait and anyone named who has one', () => {
     const req = backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: 'Vex haggles with Kutter and Old Tom', subjects: [] });
-    expect(req).toMatchObject({ style: 'painted', shape: 'portrait' });
+    expect(req).toMatchObject({ style: 'painted', shape: 'portrait', framing: 'close' });
     expect(req!.people.map(p => p.id)).toEqual(['n-vex', 'p-kut']);
+  });
+
+  it('frames a portrait full body only when asked', () => {
+    expect(backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: 'Vex', framing: 'full' })).toMatchObject({ framing: 'full' });
+    expect(backend().pictureRequest!({ for: 'npc', id: 'n-vex', prompt: 'Vex', framing: 'sideways' })).toMatchObject({ framing: 'close' });
+    expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town', framing: 'full' })!.framing).toBeUndefined();
   });
 
   it('makes a place an old map unless told otherwise', () => {

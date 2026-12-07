@@ -25,6 +25,18 @@ export const PICTURE_STYLES: { id: PictureStyleId; label: string; words: string 
   { id: 'map', label: 'Old map', words: 'Hand-drawn fantasy map seen from above, ink and faded color on aged parchment, no lettering or labels.' },
 ];
 
+/**
+ * How close a portrait is framed. Left to itself the model often makes a
+ * portrait a full-length figure, which is tiny in a portrait slot, so PC and
+ * NPC portraits start at head and shoulders.
+ */
+export type PictureFraming = 'close' | 'full';
+
+export const PICTURE_FRAMINGS: { id: PictureFraming; label: string; words: string }[] = [
+  { id: 'close', label: 'Head and shoulders', words: 'Close-up head-and-shoulders portrait: only the head, neck and shoulders in the frame, cropped at the upper chest, the face large and clear.' },
+  { id: 'full', label: 'Full body', words: 'Full-length figure, shown from head to toe with the setting around them.' },
+];
+
 /** Someone who can appear in a picture, with the portrait that shows their look. */
 export interface PicturePerson {
   id: string;
@@ -41,6 +53,8 @@ export interface PictureBrief {
   prompt: string;
   style: PictureStyleId;
   shape: PictureShape;
+  /** How close a PC or NPC portrait is framed; other pictures leave it to the description. */
+  framing?: PictureFraming;
   /** The record's own id when it's a PC or NPC: its portrait is the first reference. */
   selfId?: string;
   /** PCs and NPCs who appear, by id. */
@@ -85,7 +99,7 @@ export function pictureBrief(target: PictureTarget): PictureBrief {
     case 'npc': {
       const n = target.record;
       return {
-        kind: 'npc', style: 'painted', shape: 'portrait', selfId: n.id,
+        kind: 'npc', style: 'painted', shape: 'portrait', framing: 'close', selfId: n.id,
         prompt: join(`Portrait of ${n.name || 'a stranger'}${n.role ? `, ${n.role}` : ''}.`, plainText(n.description, 400)),
         subjectIds: mentionedPeople(n.description).filter(id => id !== n.id),
       };
@@ -94,7 +108,7 @@ export function pictureBrief(target: PictureTarget): PictureBrief {
       const p = target.record;
       const who = [p.race, p.class].filter(Boolean).join(' ');
       return {
-        kind: 'pc', style: 'painted', shape: 'portrait', selfId: p.id,
+        kind: 'pc', style: 'painted', shape: 'portrait', framing: 'close', selfId: p.id,
         prompt: join(`Portrait of ${p.character_name || 'an adventurer'}${who ? `, ${who}` : ''}.`, plainText(p.background, 300)),
         subjectIds: [],
       };
@@ -194,13 +208,17 @@ export function labelReferences(people: PicturePerson[]): string {
  */
 export const NO_WRITING = 'No text anywhere in the picture: no names, captions, titles, labels, signs or lettering.';
 
-/** The full description sent to the model: who the references are, the picture, the style, then no writing. */
-export function composePrompt(prompt: string, style: PictureStyleId, people: PicturePerson[]): string {
+/**
+ * The full description sent to the model: who the references are, the
+ * picture, how it's framed, the style, then no writing.
+ */
+export function composePrompt(prompt: string, style: PictureStyleId, people: PicturePerson[], framingId?: PictureFraming): string {
   const labels = labelReferences(people);
+  const framing = PICTURE_FRAMINGS.find(f => f.id === framingId)?.words ?? '';
   const words = PICTURE_STYLES.find(s => s.id === style)?.words ?? '';
-  const room = MAX_PICTURE_PROMPT - labels.length - words.length - NO_WRITING.length - 12;
+  const room = MAX_PICTURE_PROMPT - labels.length - framing.length - words.length - NO_WRITING.length - 16;
   const body = prompt.replace(/\s+/g, ' ').trim().slice(0, Math.max(0, room));
-  return [labels, body, words, NO_WRITING].filter(Boolean).join('\n\n');
+  return [labels, body, framing, words, NO_WRITING].filter(Boolean).join('\n\n');
 }
 
 async function toBase64(blob: Blob): Promise<string> {
@@ -246,6 +264,8 @@ export interface PictureRequest {
   prompt: string;
   style: PictureStyleId;
   shape: PictureShape;
+  /** How close a portrait is framed, when it's a PC or NPC portrait. */
+  framing?: PictureFraming;
   /** People whose portraits go along as references (at most four). */
   people: PicturePerson[];
 }
@@ -256,7 +276,7 @@ export async function generatePicture(req: PictureRequest, signal?: AbortSignal)
   const res = await fetch('/api/generate-image', {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({ prompt: composePrompt(req.prompt, req.style, people), references, shape: req.shape }),
+    body: JSON.stringify({ prompt: composePrompt(req.prompt, req.style, people, req.framing), references, shape: req.shape }),
     signal,
   });
   const body = await res.json().catch(() => ({})) as { image?: string; type?: string; error?: string; code?: string };

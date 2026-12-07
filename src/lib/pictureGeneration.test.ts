@@ -33,7 +33,7 @@ describe('pictureBrief', () => {
   it('makes an NPC a painted portrait with their own portrait as the first reference', () => {
     const b = pictureBrief({ kind: 'npc', record: { id: 'n1', name: 'Vex', role: 'fence', description: 'A wiry tiefling who owes @[Kutter](pc:p1) a favor.' } });
     expect(b).toEqual({
-      kind: 'npc', style: 'painted', shape: 'portrait', selfId: 'n1',
+      kind: 'npc', style: 'painted', shape: 'portrait', framing: 'close', selfId: 'n1',
       prompt: 'Portrait of Vex, fence. A wiry tiefling who owes Kutter a favor.',
       subjectIds: ['p1'],
     });
@@ -43,6 +43,7 @@ describe('pictureBrief', () => {
     const b = pictureBrief({ kind: 'pc', record: { id: 'p1', character_name: 'Kutter', race: 'Half-orc', class: 'Ranger', background: 'Raised by wolves.' } });
     expect(b.prompt).toBe('Portrait of Kutter, Half-orc Ranger. Raised by wolves.');
     expect(b.selfId).toBe('p1');
+    expect(b.framing).toBe('close');
   });
 
   it('makes a place a wide old map', () => {
@@ -124,6 +125,12 @@ describe('labelReferences and composePrompt', () => {
       'Pen-and-ink sketch with a light wash, on aged paper.',
       NO_WRITING,
     ]);
+  });
+
+  it('frames a portrait as asked, and leaves other pictures to the description', () => {
+    expect(composePrompt('Vex', 'painted', [], 'close').split('\n\n')[1]).toMatch(/^Close-up head-and-shoulders portrait/);
+    expect(composePrompt('Vex', 'painted', [], 'full').split('\n\n')[1]).toMatch(/^Full-length figure/);
+    expect(composePrompt('The docks', 'painted', []).split('\n\n')).toHaveLength(3);
   });
 
   it('asks for no names or other writing in the picture', () => {

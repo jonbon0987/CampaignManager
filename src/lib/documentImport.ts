@@ -73,6 +73,8 @@ export interface PicturePayload {
   prompt: string;
   subjects?: string[];
   style?: string;
+  /** For a PC or NPC portrait: 'close' (head and shoulders, the default) or 'full' (full body). */
+  framing?: string;
   title?: string;
 }
 

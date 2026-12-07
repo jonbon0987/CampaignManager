@@ -13,8 +13,8 @@ import { SegmentedControl } from './SegmentedControl';
 import { usePicturePeople } from '../../hooks/usePicturePeople';
 import { MAX_REFERENCES } from '../../lib/imageRequest';
 import {
-  PICTURE_STYLES, findPortraitSubjects, generatePicture,
-  type PictureBrief, type PicturePerson, type PictureStyleId,
+  PICTURE_FRAMINGS, PICTURE_STYLES, findPortraitSubjects, generatePicture,
+  type PictureBrief, type PictureFraming, type PicturePerson, type PictureStyleId,
 } from '../../lib/pictureGeneration';
 
 /** Prompts longer than this leave no room for the reference labels and style. */
@@ -30,6 +30,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
   const people = usePicturePeople();
   const [prompt, setPrompt] = useState(brief.prompt.slice(0, PROMPT_LIMIT));
   const [style, setStyle] = useState<PictureStyleId>(brief.style);
+  const [framing, setFraming] = useState<PictureFraming | undefined>(brief.framing);
   const [added, setAdded] = useState<string[]>([]);
   const [left, setLeft] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
@@ -38,6 +39,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
   const [error, setError] = useState('');
   const abort = useRef<AbortController | null>(null);
   const styleLabel = useId();
+  const framingLabel = useId();
 
   // Whose portraits go along: picked again as the description changes, less anyone left out.
   const chosen = useMemo(
@@ -58,7 +60,7 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
     setBusy(true);
     setError('');
     try {
-      const { blob } = await generatePicture({ prompt, style, shape: brief.shape, people: chosen }, ctl.signal);
+      const { blob } = await generatePicture({ prompt, style, shape: brief.shape, framing, people: chosen }, ctl.signal);
       if (!ctl.signal.aborted) setResult({ blob, url: URL.createObjectURL(blob) });
     } catch (e) {
       if (!ctl.signal.aborted) setError(e instanceof Error ? e.message : 'The picture couldn’t be made.');
@@ -112,6 +114,13 @@ export function PaintDialog({ title, brief, onUse, onClose }: {
             <SegmentedControl aria-labelledby={styleLabel} value={style} onChange={setStyle} disabled={busy}
               options={PICTURE_STYLES.map(s => ({ value: s.id, label: s.label }))} />
           </div>
+          {framing && (
+            <div className="mb-4">
+              <span className="cm-label" id={framingLabel}>Framing</span>
+              <SegmentedControl aria-labelledby={framingLabel} value={framing} onChange={setFraming} disabled={busy}
+                options={PICTURE_FRAMINGS.map(f => ({ value: f.id, label: f.label }))} />
+            </div>
+          )}
           <div>
             <span className="cm-label">Reference pictures</span>
             <p className="paint-fine">Portraits of the PCs and NPCs in the picture, so they keep their look. Up to {MAX_REFERENCES}.</p>
