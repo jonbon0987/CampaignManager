@@ -3104,6 +3104,7 @@ body.is-resizing-rail, body.is-resizing-rail * { cursor: col-resize; user-select
 .paint-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .paint-foot .paint-fine { margin-right: auto; }
 .paint-error { max-width: none; margin-top: 10px; }
+.paint-backup { margin-top: 10px; }
 
 /* A picture filling the screen (components/ui/Lightbox) */
 .lbx {

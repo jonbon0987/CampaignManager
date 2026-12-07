@@ -284,26 +284,49 @@ export interface PictureRequest {
 /**
  * Cloudflare checks every picture it makes and holds back some photoreal ones
  * that a painting of the same description gets past: in testing, a blacksmith
- * who lost an eye in a bottle fight.
+ * who lost an eye in a bottle fight. Said when the backup model holds it back too.
  */
 export const REALISTIC_REFUSED = 'The image model held back the realistic version. Wounds and gore look too real in that style, so try Painted, or leave them out of the description.';
 
-/** Makes a picture. Throws with a message for the DM when it can't. */
-export async function generatePicture(req: PictureRequest, signal?: AbortSignal): Promise<{ blob: Blob; used: PicturePerson[] }> {
+/** Said beside a picture the backup model made. */
+export const BACKUP_NOTE = 'Cloudflare held this one back, so the backup model made it. That model can’t use reference portraits, so people may not look quite like themselves.';
+
+export interface PictureResult {
+  blob: Blob;
+  /** Whose portraits went along as references. */
+  used: PicturePerson[];
+  /** True when the main model's picture was held back and the backup model made this one. */
+  backup: boolean;
+}
+
+type Reply = { ok: true; blob: Blob } | { ok: false; status: number; code?: string; error?: string };
+
+async function askForPicture(body: { prompt: string; references: ImageReference[]; shape: PictureShape; model?: 'backup' }, signal?: AbortSignal): Promise<Reply> {
+  const res = await fetch('/api/generate-image', { method: 'POST', headers: await authHeaders(), body: JSON.stringify(body), signal });
+  const got = await res.json().catch(() => ({})) as { image?: string; type?: string; error?: string; code?: string };
+  return res.ok && got.image
+    ? { ok: true, blob: fromBase64(got.image, got.type ?? 'image/png') }
+    : { ok: false, status: res.status, code: got.code, error: got.error };
+}
+
+/**
+ * Makes a picture. When Cloudflare holds back the main model's picture, asks
+ * the backup model for one from the same description, without the reference
+ * portraits (it can't take them). Throws with a message for the DM when
+ * neither can.
+ */
+export async function generatePicture(req: PictureRequest, signal?: AbortSignal): Promise<PictureResult> {
   const { people, references } = await loadReferences(req.people.slice(0, MAX_REFERENCES));
-  const res = await fetch('/api/generate-image', {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ prompt: composePrompt(req.prompt, req.style, people, req.framing), references, shape: req.shape }),
-    signal,
-  });
-  const body = await res.json().catch(() => ({})) as { image?: string; type?: string; error?: string; code?: string };
-  if (!res.ok || !body.image) {
-    if (body.code === 'quota') throw new Error(quotaMessage());
-    if (body.code === 'refused' && req.style === 'realistic') throw new Error(REALISTIC_REFUSED);
-    throw new Error(body.error || `The picture couldn’t be made (error ${res.status}). Try again in a moment.`);
+  let reply = await askForPicture({ prompt: composePrompt(req.prompt, req.style, people, req.framing), references, shape: req.shape }, signal);
+  if (reply.ok) return { blob: reply.blob, used: people, backup: false };
+
+  if (reply.code === 'refused') {
+    reply = await askForPicture({ prompt: composePrompt(req.prompt, req.style, [], req.framing), references: [], shape: req.shape, model: 'backup' }, signal);
+    if (reply.ok) return { blob: reply.blob, used: [], backup: true };
   }
-  return { blob: fromBase64(body.image, body.type ?? 'image/png'), used: people };
+  if (reply.code === 'quota') throw new Error(quotaMessage());
+  if (reply.code === 'refused' && req.style === 'realistic') throw new Error(REALISTIC_REFUSED);
+  throw new Error(reply.error || `The picture couldn’t be made (error ${reply.status}). Try again in a moment.`);
 }
 
 /** Keeps a generated picture in the image bucket, returning its path. */

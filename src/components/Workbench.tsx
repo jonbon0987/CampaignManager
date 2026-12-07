@@ -6,6 +6,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { paintPicture, peekPicture, pictureKey, usePicture } from '../lib/pictureCache';
+import { BACKUP_NOTE } from '../lib/pictureGeneration';
 import { entityMeta } from '../lib/documentImport';
 import type { useAIChat } from '../hooks/useAIChat';
 import type { ChatMessage, IngestState, PlanState, StagedChange } from '../hooks/useAIChat';
@@ -196,6 +197,7 @@ function PictureCardBody({ change, chat }: { change: StagedChange; chat: Chat })
             : <span className="img-slot-note">{painting ? 'Painting…' : entry?.state === 'failed' ? 'No picture yet.' : 'Painting…'}</span>}
         </div>
       )}
+      {entry?.backup && !painting && <p className="paint-fine" role="status">{BACKUP_NOTE}</p>}
       {entry?.error && <p className="img-slot-error" role="alert">{entry.error}</p>}
       {req && !change.committed && (
         <div className="chg-picture-actions">

@@ -25,7 +25,17 @@ export const MAX_REFERENCE_CHARS = 700_000;
 export const REFERENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 export interface ImageReference { data: string; type: string }
-export interface ImageRequest { prompt: string; references: ImageReference[]; shape: PictureShape }
+
+/**
+ * Which model makes the picture. "main" is FLUX.2 [klein], which takes
+ * reference portraits. "backup" is the older FLUX.1 [schnell]: it takes no
+ * references and only makes square pictures, but Cloudflare's check lets
+ * through pictures it holds back from the main model (a fresh wound, a lost
+ * eye), so the app tries it when the main model's picture is held back.
+ */
+export type ImageModelChoice = 'main' | 'backup';
+
+export interface ImageRequest { prompt: string; references: ImageReference[]; shape: PictureShape; model: ImageModelChoice }
 
 /** Checks a request body, returning the request or what's wrong with it. */
 export function checkImageRequest(body: unknown): { ok: true; value: ImageRequest } | { ok: false; error: string } {
@@ -47,7 +57,9 @@ export function checkImageRequest(body: unknown): { ok: true; value: ImageReques
     if (r.data.length > MAX_REFERENCE_CHARS) return { ok: false, error: 'A reference picture is too large.' };
     references.push({ data: r.data, type: r.type });
   }
-  return { ok: true, value: { prompt, references, shape } };
+  const model: ImageModelChoice = b.model === 'backup' ? 'backup' : 'main';
+  if (model === 'backup' && references.length > 0) return { ok: false, error: 'The backup model takes no reference pictures.' };
+  return { ok: true, value: { prompt, references, shape, model } };
 }
 
 /**

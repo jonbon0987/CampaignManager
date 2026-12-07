@@ -142,6 +142,15 @@ describe('ImageSlot', () => {
       expect(screen.queryByRole('radio', { name: 'Full body' })).toBeNull();
     });
 
+    it('says when the backup model made the picture', async () => {
+      h.generate.mockResolvedValue({ blob: new Blob(['png'], { type: 'image/png' }), used: [], backup: true });
+      render(<ImageSlot path={null} onChange={vi.fn()} label="Portrait" generate={() => brief} />);
+      fireEvent.click(screen.getByRole('button', { name: '✦ Generate' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+      expect((await screen.findByRole('status')).textContent).toMatch(/backup model made it/);
+      expect((screen.getByRole('button', { name: 'Use this' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it('says why a picture couldn’t be made and keeps the dialog open', async () => {
       h.generate.mockRejectedValue(new Error('Today’s free pictures are used up. They come back at 4:00 PM.'));
       render(<ImageSlot path={null} onChange={vi.fn()} label="Portrait" generate={() => brief} />);
