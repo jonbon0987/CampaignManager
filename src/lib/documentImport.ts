@@ -63,7 +63,18 @@ export type ImportAction =
   | ImportActionBase<'upsertItem', Omit<ItemInsert, 'campaign_id'> & { holders: unknown }>
   | ImportActionBase<'upsertTreasury', Omit<TreasuryEntryInsert, 'campaign_id'>>
   | ImportActionBase<'upsertHouseRule', HouseRule>
-  | ImportActionBase<'upsertCampaign', Pick<CampaignInsert, 'rules_edition' | 'levelling' | 'session_repeat' | 'world_date'>>;
+  | ImportActionBase<'upsertCampaign', Pick<CampaignInsert, 'rules_edition' | 'levelling' | 'session_repeat' | 'world_date'>>
+  | ImportActionBase<'makePicture', PicturePayload>;
+
+/** A picture the assistant makes for a record (or a scene's handouts): see assistantBackend. */
+export interface PicturePayload {
+  for: 'npc' | 'pc' | 'location' | 'item' | 'scene';
+  id: string;
+  prompt: string;
+  subjects?: string[];
+  style?: string;
+  title?: string;
+}
 
 export type ImportActionType = ImportAction['type'];
 
@@ -110,6 +121,7 @@ export const entityMeta: Record<ImportActionType, {
   upsertTreasury:          { label: 'Coin',         badgeColor: 'yellow', glyph: '¤', nameField: 'note' },
   upsertHouseRule:         { label: 'House rule',   badgeColor: 'muted',  glyph: '§', nameField: 'title' },
   upsertCampaign:          { label: 'Campaign',     badgeColor: 'blue',   glyph: '⚑', nameField: 'name' },
+  makePicture:             { label: 'Picture',      badgeColor: 'gold',   glyph: '✦', nameField: 'title' },
 };
 
 // ── Field diffing for the staging tray ────────────────────────────────────
@@ -175,6 +187,11 @@ export function computeDiffRows(
 
 export function actionName(a: ImportAction, existing: Record<string, unknown> | null): string {
   if (a.type === 'upsertTreasury') return treasuryName(a.payload as Parameters<typeof treasuryName>[0]);
+  // A picture is named for what it's of: the record, or the handout's title.
+  if (a.type === 'makePicture') {
+    const raw = existing?.name ?? existing?.character_name ?? a.payload.title;
+    return typeof raw === 'string' && raw ? raw : 'Picture';
+  }
   const meta = entityMeta[a.type];
   const payload = a.payload as Record<string, unknown>;
   const raw = payload[meta.nameField] ?? existing?.[meta.nameField];
@@ -500,6 +517,7 @@ export function lookupExistingEntity(
     upsertTreasury: [],
     upsertHouseRule: [],
     upsertCampaign: [],
+    makePicture: [],
   };
 
   const list = listMap[actionType];

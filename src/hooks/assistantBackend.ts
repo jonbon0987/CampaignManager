@@ -25,6 +25,12 @@ import { DEFAULT_MONTHS, yearSuffix } from '../lib/calendar';
 import { hasCoins } from '../lib/treasury';
 import { useItems, type ItemsValue } from '../context/items';
 import type { Item, Json } from '../lib/database.types';
+import { EntityImages, Handouts } from '../lib/db';
+import {
+  PICTURE_STYLES, findPortraitSubjects, picturePeople, savePicture,
+  type PictureRequest, type PictureStyleId,
+} from '../lib/pictureGeneration';
+import { takePicture } from '../lib/pictureCache';
 import type { PendingAction } from './useAIChat';
 import type { WorldTimelineEvent } from '../types/world';
 
@@ -57,11 +63,16 @@ export interface AssistantBackend {
    * and as they'd be saved. Campaign only.
    */
   cardRows?: (kind: ImportActionType, existing: Record<string, unknown> | null, payload: Record<string, unknown>) => ThreadCardRow[];
+  /** The picture a makePicture card would make, or null when it names no record here. Campaign only. */
+  pictureRequest?: (payload: Record<string, unknown>) => PictureRequest | null;
   /** Apply a chat-authored action (may be a delete) exactly as written. */
   applyChatAction: (action: PendingAction) => Promise<void>;
   /** Apply an import/chat-upsert action, merging onto the existing record. */
   applyImportAction: (action: ImportAction) => Promise<void>;
 }
+
+/** A new handout's place: after those already on the scene, as an upload's is. */
+const handoutOrder = () => Date.now() % 2_000_000_000;
 
 // ── Campaign backend ───────────────────────────────────────────────────────
 
@@ -202,8 +213,19 @@ Upsert (to update an existing record, add an "id" field set to its id from the d
   { "type": "addTreasury", "reasoning": "...", "confidence": 0.9, "payload": { "gp": 250, "sp": 0, "cp": 0, "ep": 0, "pp": 0, "note": "what it was", "pc_id": "<id of the PC it went to or came from, or null>", "session_id": "<id of the SESSION it happened in, or null>" } }
   { "type": "upsertHouseRule", "reasoning": "...", "confidence": 0.9, "payload": { "topic": "${RULE_TOPICS.join('|')}", "title": "a short name", "text": "the rule, in a sentence or two" } }
   { "type": "updateCampaign", "reasoning": "...", "confidence": 0.9, "payload": { "rules_edition": "2014|2024", "levelling": "xp|milestone", "session_repeat": "weekly|fortnightly|null", "world_date": "14 Mirtul 1492" } }
+  { "type": "makePicture", "reasoning": "...", "confidence": 0.9, "payload": { "for": "npc|pc|location|item|scene", "id": "<id of that NPC, PC, location, item or scene>", "prompt": "what the picture shows", "subjects": ["<id of each PC or NPC in the picture>"], "style": "painted|ink|watercolor|map, optional", "title": "the handout's title, for a scene" } }
 
 Delete: { "type": "deleteNPC", "reasoning": "...", "confidence": 0.9, "id": "<id>", "label": "<name>" } (same for deleteSession, deletePC, deleteLocation, deleteFaction, deleteHook, deleteLore, deleteModule, deleteMonsterStatblock, deleteItem, deleteTreasury, deleteHouseRule). There is no delete for submodules or scenes — the DM removes those from the module screen.
+
+== PICTURES ==
+
+You can make pictures with makePicture: a portrait of a PC or NPC, a map or view of a location, a picture of an item, or a handout on a scene for the DM to show the players. Make one only when the DM asks for a picture, portrait, map, illustration or handout, and one action per picture: they're free but limited to a few dozen a day.
+  - "prompt" is a plain visual description, as an illustrator would need it: who and what is in the picture, how they look and what they wear, the place, the light and the mood. No game terms, no story beyond what can be seen. Under 120 words.
+  - List every PC and NPC who appears in "subjects". Those marked [has portrait] in the listings above have their portrait sent along so they keep their look; describe anyone else in the prompt.
+  - A PC or NPC marked [has portrait] already has one. Don't make them a new portrait unless the DM asks for it.
+  - For "scene", the picture is added to that scene's handouts. For the others, it becomes the record's portrait, map or picture, replacing any that's there.
+  - "style" is optional: a location gets an old parchment map unless the DM asks for a view ("painted"); everything else is painted.
+  - Pictures are only for records already in the listings above, by their real id. To picture something new, create it first and offer the picture once it's saved.
 
 == BUILDING OUT A MODULE ==
 
@@ -296,6 +318,90 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
     return (id: string) => map.get(id);
   };
 
+  // ── Pictures ──
+  // makePicture names a record by "for" and "id": an NPC's or PC's portrait, a
+  // place's map, an item's picture, or a new handout on a scene.
+  type PictureFor = 'npc' | 'pc' | 'location' | 'item' | 'scene';
+  const PICTURE_SLOT: Record<PictureFor, string> = { npc: 'portrait', pc: 'portrait', location: 'map', item: 'picture', scene: 'handout' };
+  const PICTURE_PATH: Record<Exclude<PictureFor, 'scene'>, 'portrait_path' | 'map_path' | 'image_path'> = {
+    npc: 'portrait_path', pc: 'portrait_path', location: 'map_path', item: 'image_path',
+  };
+
+  function pictureTarget(payload: Record<string, unknown>): { for: PictureFor; record: Record<string, unknown> & { id: string } } | null {
+    const kind = payload.for as PictureFor;
+    if (!(kind in PICTURE_SLOT) || typeof payload.id !== 'string') return null;
+    const rows: Array<{ id: string }> = kind === 'npc' ? campaign.npcs : kind === 'pc' ? campaign.pcs
+      : kind === 'location' ? campaign.locations : kind === 'item' ? store?.items ?? [] : campaign.scenes;
+    const record = rows.find(r => r.id === payload.id);
+    return record ? { for: kind, record: record as unknown as Record<string, unknown> & { id: string } } : null;
+  }
+
+  function pictureRequest(payload: Record<string, unknown>): PictureRequest | null {
+    const target = pictureTarget(payload);
+    const prompt = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
+    if (!target || !prompt) return null;
+    const kind = target.for;
+    const style = PICTURE_STYLES.some(st => st.id === payload.style) ? payload.style as PictureStyleId
+      : kind === 'location' ? 'map' : 'painted';
+    const shape = kind === 'npc' || kind === 'pc' ? 'portrait' : kind === 'item' ? 'square' : 'wide';
+    const subjects = Array.isArray(payload.subjects) ? payload.subjects.filter((x): x is string => typeof x === 'string') : [];
+    const selfId = kind === 'npc' || kind === 'pc' ? target.record.id : undefined;
+    const people = findPortraitSubjects(prompt, subjects, picturePeople(campaign.pcs, campaign.npcs), selfId);
+    return { prompt, style, shape, people };
+  }
+
+  const recordName = (r: Record<string, unknown>) => String(r.name ?? r.character_name ?? r.title ?? 'it');
+
+  function pictureRows(payload: Record<string, unknown>): ThreadCardRow[] {
+    const target = pictureTarget(payload);
+    if (!target) return [{ label: 'For', value: 'a record that isn’t in this campaign' }];
+    const name = recordName(target.record);
+    const slot = PICTURE_SLOT[target.for];
+    const had = target.for !== 'scene' && !!target.record[PICTURE_PATH[target.for]];
+    const rows: ThreadCardRow[] = [{
+      label: 'Picture',
+      value: target.for === 'scene' ? `A new handout on “${name}”` : had ? `Replaces ${name}’s ${slot}` : `${name}’s ${slot}`,
+    }];
+    const req = pictureRequest(payload);
+    if (req) {
+      rows.push({ label: 'Shows', value: req.prompt });
+      rows.push({ label: 'References', value: req.people.length ? req.people.map(p => p.name).join(', ') : 'None' });
+    }
+    return rows;
+  }
+
+  /** Keeps the card's picture and puts it on its record, or adds it to the scene's handouts. */
+  async function writePicture(raw: Record<string, unknown>) {
+    const target = pictureTarget(raw);
+    if (!target) throw new Error('the record it’s for isn’t in this campaign');
+    const req = pictureRequest(raw);
+    if (!req) throw new Error('it doesn’t say what the picture shows');
+    const path = await savePicture(await takePicture(req));
+    const rec = target.record;
+    const base = { ...stripInternalFields(rec), id: rec.id };
+
+    if (target.for === 'scene') {
+      const campaignId = campaign.selectedCampaign?.id;
+      if (!campaignId) throw new Error('no campaign is open');
+      const title = (typeof raw.title === 'string' && raw.title.trim()) || recordName(rec);
+      await Handouts.upsert({ campaign_id: campaignId, scene_id: rec.id, title: title.slice(0, 120), image_path: path, sort_order: handoutOrder() });
+      return;
+    }
+
+    const field = PICTURE_PATH[target.for];
+    const old = typeof rec[field] === 'string' ? rec[field] as string : null;
+    // The whole record goes back with only the picture changed: a canon NPC's
+    // campaign-only details ride along, and nothing else moves.
+    switch (target.for) {
+      case 'npc':      await campaign.upsertNPC({ ...base, portrait_path: path } as unknown as Parameters<typeof campaign.upsertNPC>[0]); break;
+      case 'pc':       await campaign.upsertPC({ ...base, portrait_path: path } as unknown as Parameters<typeof campaign.upsertPC>[0]); break;
+      case 'location': await campaign.upsertLocation({ ...base, map_path: path } as unknown as Parameters<typeof campaign.upsertLocation>[0]); break;
+      case 'item':     await needStore().saveItem({ ...base, image_path: path } as unknown as Parameters<ItemsValue['saveItem']>[0]); break;
+    }
+    // The picture it replaced goes, as it does when the DM replaces one by hand.
+    if (old && old !== path) void EntityImages.remove([old]).catch(() => {});
+  }
+
   function cardRows(kind: ImportActionType, existing: Record<string, unknown> | null, payload: Record<string, unknown>): ThreadCardRow[] {
     switch (kind) {
       case 'upsertHook': return threadRows(existing, payload);
@@ -307,6 +413,7 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
           pc: nameOf(campaign.pcs, p => p.character_name), session: nameOf(campaign.sessions, s => `Session ${s.session_number}`),
         });
       case 'upsertCampaign': return campaignCardRows(existing, cleanCampaignPayload(payload, months), { months, suffix });
+      case 'makePicture': return pictureRows(payload);
       case 'upsertSession':
         return sessionCardRows(existing, cleanSessionPayload(payload, existing, sessionIds()), {
           thread: nameOf(campaign.hooks, h => h.title), npc: nameOf(campaign.npcs, n => n.name), scene: nameOf(campaign.scenes, sc => sc.title),
@@ -332,6 +439,11 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
     if (type === 'upsertHouseRule') return (rulesNow.current.find(r => r.id === id) as unknown as Record<string, unknown>) ?? null;
     // A ledger line is only ever added, never changed.
     if (type === 'upsertTreasury') return null;
+    // A picture updates the record it's for; on a scene it's a new handout.
+    if (type === 'makePicture') {
+      const rows: Array<{ id: string }> = [...campaign.npcs, ...campaign.pcs, ...campaign.locations, ...(store?.items ?? [])];
+      return (rows.find(r => r.id === id) as unknown as Record<string, unknown>) ?? null;
+    }
     return (lookupExistingEntity(campaign, type, id) as Record<string, unknown> | null) ?? null;
   }
 
@@ -509,6 +621,7 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
         return rules.filter(r => r.id !== rawAction.id);
       });
       case 'updateCampaign':  return writeCampaign(rawPayload);
+      case 'makePicture':     return writePicture(rawPayload);
     }
     let action = ('payload' in rawAction
       ? { ...rawAction, payload: normalizeAssistantPayload(rawAction.type, rawAction.payload) }
@@ -627,6 +740,7 @@ Before creating ANY record, scan the CURRENT CAMPAIGN DATA above for a record de
     formatContext,
     lookupExisting,
     cardRows,
+    pictureRequest,
     applyChatAction,
     applyImportAction,
   };

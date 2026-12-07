@@ -15,6 +15,8 @@ import { SearchableSelect } from '../ui/SearchableSelect';
 import { SessionHistory } from '../session/SessionHistory';
 import { SessionUpdateBand } from '../session/SessionUpdateBand';
 import { ImageSlot } from '../ui/ImageSlot';
+import { pictureBrief } from '../../lib/pictureGeneration';
+import { useOutsideValue } from '../../hooks/useOutsideValue';
 import { useOptionalSections } from './useOptionalSections';
 import { AddSections } from './AddSections';
 import { LinkList, WasText } from './LinkPicker';
@@ -73,6 +75,8 @@ export function PCEditor({ pc, factions, npcs, statblocks, save, remove, onDelet
   });
 
   const set = <K extends keyof PCFields>(key: K, val: PCFields[K]) => setForm(f => ({ ...f, [key]: val }));
+  // A picture the assistant put on this record shows here, and isn't saved over.
+  useOutsideValue(pc.portrait_path, v => set('portrait_path', v));
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetKind = useMemo(() => pcSheetKind(() => ({ ...pc, ...form })), [pc, form]);
   const sheetHref = form.sheet_url && /^https?:\/\//i.test(form.sheet_url) ? form.sheet_url : null;
@@ -112,7 +116,8 @@ export function PCEditor({ pc, factions, npcs, statblocks, save, remove, onDelet
           <TitleInput value={form.character_name} onChange={e => set('character_name', e.target.value)} placeholder="Character name…" maxLength={limitFor('player_characters', 'character_name')} aria-label="Name" />
           <input className="as-sub" value={form.player_name ?? ''} onChange={e => set('player_name', e.target.value || null)} placeholder="Player name…" maxLength={limitFor('player_characters', 'player_name')} aria-label="Player" />
         </div>
-        <ImageSlot path={form.portrait_path} onChange={p => set('portrait_path', p)} label="Portrait" />
+        <ImageSlot path={form.portrait_path} onChange={p => set('portrait_path', p)} label="Portrait"
+          generate={() => pictureBrief({ kind: 'pc', record: { ...form, id: pc.id } })} />
       </div>
 
       <div className="as-meta">

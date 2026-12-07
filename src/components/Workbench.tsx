@@ -5,6 +5,7 @@
 // include or leave out. Nothing reaches the database until Apply.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { paintPicture, peekPicture, pictureKey, usePicture } from '../lib/pictureCache';
 import { entityMeta } from '../lib/documentImport';
 import type { useAIChat } from '../hooks/useAIChat';
 import type { ChatMessage, IngestState, PlanState, StagedChange } from '../hooks/useAIChat';
@@ -159,6 +160,54 @@ function Message({ m, loading }: { m: ChatMessage; loading: boolean }) {
   );
 }
 
+// ── Picture card ───────────────────────────────────────────────────────────
+//
+// A makePicture card paints its picture as soon as it's staged and shows it in
+// the card, with Try again; Apply keeps the picture shown (lib/pictureCache).
+
+function PictureCardBody({ change, chat }: { change: StagedChange; chat: Chat }) {
+  const payload = change.importAction.payload as Record<string, unknown>;
+  const req = chat.pictureRequest?.(payload) ?? null;
+  const key = req ? pictureKey(req) : null;
+  const entry = usePicture(key);
+
+  useEffect(() => {
+    if (!key || change.committed || peekPicture(key)) return;
+    const r = chat.pictureRequest?.(payload);
+    if (r) void paintPicture(r);
+    // Painted once per picture asked for; the request is rebuilt from the same payload each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, change.committed]);
+
+  const painting = entry?.state === 'painting';
+  return (
+    <>
+      {change.why && <p className="chg-why"><span aria-hidden>✦</span>{change.why}</p>}
+      {change.fields.map((f, i) => (
+        <div key={i} className="chg-field">
+          <span className="chg-label">{f.label}</span>
+          <span className="chg-diff"><span className="chg-after">{f.value}</span></span>
+        </div>
+      ))}
+      {req && (
+        <div className={`chg-picture is-${req.shape}`}>
+          {entry?.url
+            ? <img src={entry.url} alt={`The picture for ${change.name}`} />
+            : <span className="img-slot-note">{painting ? 'Painting…' : entry?.state === 'failed' ? 'No picture yet.' : 'Painting…'}</span>}
+        </div>
+      )}
+      {entry?.error && <p className="img-slot-error" role="alert">{entry.error}</p>}
+      {req && !change.committed && (
+        <div className="chg-picture-actions">
+          <Button size="xs" variant="ghost" onClick={() => void paintPicture(req, true)} disabled={painting || chat.committing}>
+            {painting ? 'Painting…' : entry?.blob ? 'Try again' : 'Paint it'}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
 // ── Staging tray ───────────────────────────────────────────────────────────
 //
 // Staged changes show on the same card as a recording's chronicle review.
@@ -225,7 +274,9 @@ function StagingTray({ chat }: { chat: Chat }) {
                     {included ? '✓' : ''}
                   </span>
                 )}
-              />
+              >
+                {c.kind === 'makePicture' ? <PictureCardBody change={c} chat={chat} /> : undefined}
+              </ChangeCard>
             );
           })
         )}

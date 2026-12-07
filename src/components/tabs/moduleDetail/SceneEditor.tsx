@@ -9,6 +9,7 @@ import { useCampaign } from '../../../context/CampaignContext';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { HandoutGallery } from '../../handouts/HandoutGallery';
 import { useHandouts } from '../../../hooks/useHandouts';
+import { pictureBrief } from '../../../lib/pictureGeneration';
 import { ReadAloudField } from '../../ui/ReadAloudBlock';
 import { useAutoSave } from '../../../hooks/useAutoSave';
 import { SaveStatusIndicator } from '../../ui/SaveStatusIndicator';
@@ -29,11 +30,15 @@ const toForm = (s: Scene): SceneForm => ({
 });
 
 /** A scene's handouts, loaded when the scene is opened. */
-function SceneHandouts({ sceneId }: { sceneId: string }) {
-  const { handouts, adding, add, rename, remove } = useHandouts([sceneId]);
+function SceneHandouts({ sceneId, scene }: { sceneId: string; scene: () => SceneForm }) {
+  const { handouts, adding, add, addGenerated, rename, remove } = useHandouts([sceneId]);
   return (
     <HandoutGallery handouts={handouts} adding={adding} onAdd={files => void add(sceneId, files)}
-      onRename={(h, t) => void rename(h, t)} onRemove={h => void remove(h)} sharable />
+      onRename={(h, t) => void rename(h, t)} onRemove={h => void remove(h)} sharable
+      generate={{
+        brief: () => pictureBrief({ kind: 'scene', record: scene() }),
+        onUse: picture => addGenerated(sceneId, picture, scene().title || 'Picture'),
+      }} />
   );
 }
 
@@ -165,7 +170,7 @@ export function SceneEditor({ scene, part, module, index, total, prev, next, onO
 
         <div className="as-fl">
           <span className="as-ll">Handouts</span>
-          <SceneHandouts sceneId={scene.id} />
+          <SceneHandouts sceneId={scene.id} scene={() => form} />
         </div>
 
         {walker}

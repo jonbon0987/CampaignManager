@@ -11,7 +11,7 @@ import type {
 import type { HouseRule } from '../lib/houseRules';
 import {
   submitDocument, entityMeta, computeDiffRows, fieldLabel, actionName, normalizeConfidence,
-  type ImportAction, type ImportActionType, type DocumentInput,
+  type ImportAction, type ImportActionType, type DocumentInput, type PicturePayload,
 } from '../lib/documentImport';
 import { getAIProvider } from '../lib/aiProvider';
 import { authHeaders } from '../lib/apiClient';
@@ -55,6 +55,8 @@ export type PendingAction =
   | { type: 'upsertHouseRule'; payload: Partial<HouseRule> }
   // world_date may be written in the world's calendar ("14 Mirtul 1492").
   | { type: 'updateCampaign';  payload: { rules_edition?: unknown; levelling?: unknown; session_repeat?: unknown; world_date?: unknown } }
+  // A picture for a record ("for" + "id"), or a new handout on a scene.
+  | { type: 'makePicture';     payload: PicturePayload }
   | { type: 'deleteSession';   id: string; label: string }
   | { type: 'deleteNPC';       id: string; label: string }
   | { type: 'deletePC';        id: string; label: string }
@@ -139,6 +141,7 @@ const CHAT_ACTION_TYPES: Record<string, ImportActionType> = {
   addTreasury: 'upsertTreasury',  deleteTreasury: 'upsertTreasury',
   upsertHouseRule: 'upsertHouseRule', deleteHouseRule: 'upsertHouseRule',
   updateCampaign: 'upsertCampaign',
+  makePicture: 'makePicture',
 };
 
 // Returns null for anything the model invented. An unrecognised type would
@@ -224,7 +227,9 @@ export function useAIChat(backend: AssistantBackend) {
     const existing = backend.lookupExisting(importAction.type, importAction.matched_id);
 
     const verb: StageVerb = isDelete ? 'delete' : existing ? 'update' : 'create';
-    const fields: StagedField[] = isDelete ? [] : computeDiffRows(existing, importAction.payload as Record<string, unknown>)
+    // A picture's card says what it's for and shows; it isn't a field diff of the record.
+    const isPicture = importAction.type === 'makePicture';
+    const fields: StagedField[] = isDelete || isPicture ? [] : computeDiffRows(existing, importAction.payload as Record<string, unknown>)
       .map(row => ({
         label: fieldLabel(row.key),
         old: existing && row.oldValue != null && String(row.oldValue) !== '' ? String(row.oldValue) : undefined,
@@ -249,7 +254,8 @@ export function useAIChat(backend: AssistantBackend) {
       confidence: importAction.confidence,
       fields,
       on: true,
-      open: false,
+      // A picture's card opens, so the picture it paints is seen before it's applied.
+      open: isPicture,
       committed: false,
       importAction,
       chatAction,
@@ -686,6 +692,7 @@ export function useAIChat(backend: AssistantBackend) {
     bottomRef,
     textareaRef,
     // staging tray
+    pictureRequest: backend.pictureRequest,
     stage,
     pendingStaged,
     selectedStaged,

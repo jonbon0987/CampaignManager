@@ -7,6 +7,8 @@ import { X } from 'lucide-react';
 import { useImageUrl } from '../../hooks/useImageUrl';
 import { IMAGE_ACCEPT } from '../../lib/images';
 import { Button } from '../ui/Button';
+import { PaintDialog } from '../ui/PaintDialog';
+import type { PictureBrief } from '../../lib/pictureGeneration';
 import { IconButton } from '../ui/IconButton';
 import { Lightbox } from '../ui/Lightbox';
 import { ShareToggle } from '../ui/ShareToggle';
@@ -43,10 +45,12 @@ function HandoutCard({ h, onShow, onRename, onRemove, sharable }: {
   );
 }
 
-export function HandoutGallery({ handouts, onAdd, adding, onRename, onRemove, sharable, empty }: {
+export function HandoutGallery({ handouts, onAdd, adding, onRename, onRemove, sharable, empty, generate }: {
   handouts: Handout[] | null;
   /** Given, the gallery offers "+ Add handout" (several files at once). */
   onAdd?: (files: File[]) => void;
+  /** Given, the gallery can also make a handout: what it shows, and how it's kept. */
+  generate?: { brief: () => PictureBrief; onUse: (picture: Blob) => Promise<void> };
   adding?: boolean;
   onRename?: (h: Handout, title: string) => void;
   onRemove?: (h: Handout) => void;
@@ -57,6 +61,7 @@ export function HandoutGallery({ handouts, onAdd, adding, onRename, onRemove, sh
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [showing, setShowing] = useState<{ url: string; title: string } | null>(null);
+  const [painting, setPainting] = useState<PictureBrief | null>(null);
 
   if (handouts === null) return <p className="as-empty-note">Loading handouts…</p>;
   return (
@@ -78,6 +83,12 @@ export function HandoutGallery({ handouts, onAdd, adding, onRename, onRemove, sh
           <input ref={input} type="file" accept={IMAGE_ACCEPT} multiple hidden aria-label="Upload handouts"
             onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) onAdd(files); }} />
         </>
+      )}
+      {generate && (
+        <Button size="xs" variant="ghost" onClick={() => setPainting(generate.brief())} disabled={adding}>✦ Generate a handout</Button>
+      )}
+      {painting && generate && (
+        <PaintDialog title="Generate a handout" brief={painting} onUse={generate.onUse} onClose={() => setPainting(null)} />
       )}
       {showing && <Lightbox url={showing.url} title={showing.title} onClose={() => setShowing(null)} />}
     </div>

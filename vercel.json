@@ -17,6 +17,9 @@
     },
     "api/module-book.ts": {
       "maxDuration": 300
+    },
+    "api/generate-image.ts": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

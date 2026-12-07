@@ -11,13 +11,18 @@ export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif';
 
 const KEEP_UNDER = 1_500_000; // bytes; a small enough image is uploaded as it is
 
-export async function shrinkImage(file: Blob, maxSide = 2048): Promise<Blob> {
+/**
+ * Shrinks a picture to `maxSide` on its long side. With `always`, a picture
+ * already small enough is re-encoded too (when that makes it smaller), as
+ * reference pictures sent to the image model must be compact.
+ */
+export async function shrinkImage(file: Blob, maxSide = 2048, always = false): Promise<Blob> {
   if (file.type === 'image/gif') return file;
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size < KEEP_UNDER) { bitmap.close(); return file; }
+    if (scale === 1 && file.size < KEEP_UNDER && !always) { bitmap.close(); return file; }
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
