@@ -220,16 +220,23 @@ export function labelReferences(people: PicturePerson[]): string {
 export const NO_WRITING = 'No text anywhere in the picture: no names, captions, titles, labels, signs or lettering.';
 
 /**
+ * Left to itself the model fills a portrait's background with passers-by and
+ * a scene with extra figures. This keeps a picture to the people its
+ * description asks for; a scene that asks for a crowd still gets one.
+ */
+export const NO_EXTRA_PEOPLE = 'Only the people the description asks for appear in the picture: no other people, bystanders, crowds or figures in the background unless the description asks for them.';
+
+/**
  * The full description sent to the model: who the references are, the
- * picture, how it's framed, the style, then no writing.
+ * picture, how it's framed, the style, then no extra people and no writing.
  */
 export function composePrompt(prompt: string, style: PictureStyleId, people: PicturePerson[], framingId?: PictureFraming): string {
   const labels = labelReferences(people);
   const framing = PICTURE_FRAMINGS.find(f => f.id === framingId)?.words ?? '';
   const words = PICTURE_STYLES.find(s => s.id === style)?.words ?? '';
-  const room = MAX_PICTURE_PROMPT - labels.length - framing.length - words.length - NO_WRITING.length - 16;
+  const room = MAX_PICTURE_PROMPT - labels.length - framing.length - words.length - NO_EXTRA_PEOPLE.length - NO_WRITING.length - 20;
   const body = prompt.replace(/\s+/g, ' ').trim().slice(0, Math.max(0, room));
-  return [labels, body, framing, words, NO_WRITING].filter(Boolean).join('\n\n');
+  return [labels, body, framing, words, NO_EXTRA_PEOPLE, NO_WRITING].filter(Boolean).join('\n\n');
 }
 
 async function toBase64(blob: Blob): Promise<string> {
