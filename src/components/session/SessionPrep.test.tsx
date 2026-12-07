@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { makeCampaignContext } from '../../test/contextMocks';
-import { makeHook, makeNPC, makeSession } from '../../test/fixtures';
+import { makeHook, makeModule, makeNPC, makeScene, makeSession, makeSubmodule } from '../../test/fixtures';
 import type { Encounter, SessionPlan } from '../../lib/database.types';
 
 const h = vi.hoisted(() => ({
@@ -135,6 +135,62 @@ describe('SessionPrep', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sable Thorne/ }));
     expect(onPlan).toHaveBeenCalledWith({ hook_ids: ['h1'], npc_ids: ['n1'] });
     expect(screen.queryByRole('button', { name: /Brenna Coldwater/ })).toBeNull();
+  });
+
+  describe('adding a scene', () => {
+    beforeEach(() => {
+      h.campaign.value = makeCampaignContext({
+        encounters: [],
+        modules: [
+          makeModule('m0', 'completed', { title: 'Prologue', chapter: '0' }),
+          makeModule('m1', 'planned', { title: 'The Sunken Crown', chapter: '1' }),
+          makeModule('m2', 'active', { title: 'Finish the Job', chapter: '2' }),
+        ],
+        submodules: [
+          makeSubmodule('p-late', { module_id: 'm2', title: 'The Getaway', sort_order: 1 }),
+          makeSubmodule('p-early', { module_id: 'm2', title: 'Arrival in Bildorahl', sort_order: 0 }),
+          makeSubmodule('p-vault', { module_id: 'm1', title: 'The Vault' }),
+          makeSubmodule('p-intro', { module_id: 'm0', title: 'Cold Open' }),
+        ],
+        scenes: [
+          makeScene('sc-chase', { submodule_id: 'p-late', title: 'Rooftop Chase' }),
+          makeScene('sc-shadow', { submodule_id: 'p-early', title: 'Ironjaw’s Shadow', sort_order: 1 }),
+          makeScene('sc-spoils', { submodule_id: 'p-early', title: 'Offloading the Spoils', sort_order: 0 }),
+          makeScene('sc-hesper', { submodule_id: 'p-early', title: 'Meeting with Hesper', sort_order: 2 }),
+          makeScene('sc-door', { submodule_id: 'p-vault', title: 'The Drowned Door' }),
+          makeScene('sc-tavern', { submodule_id: 'p-intro', title: 'A Quiet Tavern' }),
+          makeScene('sc-lost', { submodule_id: 'p-missing', title: 'Loose Scene' }),
+        ],
+      });
+    });
+
+    const listed = () => screen.getAllByRole('group').filter(g => !g.getAttribute('aria-label')?.startsWith('Clock'))
+      .map(g => [g.getAttribute('aria-label'), ...Array.from(g.querySelectorAll('[data-option]'), b => b.textContent)]);
+
+    it('lists scenes under their module and part, in running order, the active module first', () => {
+      renderPrep({ scene_ids: ['sc-hesper'] });
+      fireEvent.click(screen.getByRole('button', { name: /Add a scene/ }));
+      expect(listed()).toEqual([
+        ['2. Finish the Job', 'Offloading the Spoils', 'Ironjaw’s Shadow', 'Rooftop Chase'],
+        ['1. The Sunken Crown', 'The Drowned Door'],
+        ['0. Prologue', 'A Quiet Tavern'],
+        ['Other scenes', 'Loose Scene'],
+      ]);
+      // Part headings sit between the scenes, in the parts' own order.
+      const active = screen.getByRole('group', { name: '2. Finish the Job' }).textContent ?? '';
+      expect(active.indexOf('Arrival in Bildorahl')).toBeLessThan(active.indexOf('Offloading the Spoils'));
+      expect(active.indexOf('The Getaway')).toBeGreaterThan(active.indexOf('Ironjaw’s Shadow'));
+      expect(active).toContain('Active');
+    });
+
+    it('finds scenes by their part’s name, and adds the one picked', () => {
+      const { onPlan } = renderPrep();
+      fireEvent.click(screen.getByRole('button', { name: /Add a scene/ }));
+      fireEvent.change(screen.getByPlaceholderText('Search…'), { target: { value: 'bildorahl' } });
+      expect(listed()).toEqual([['2. Finish the Job', 'Offloading the Spoils', 'Ironjaw’s Shadow', 'Meeting with Hesper']]);
+      fireEvent.click(screen.getByText('Ironjaw’s Shadow'));
+      expect(onPlan).toHaveBeenCalledWith({ scene_ids: ['sc-shadow'] });
+    });
   });
 
   it('shows how much of the prep is ready', () => {
