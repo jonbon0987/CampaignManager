@@ -6,7 +6,7 @@ vi.mock('./db', () => ({ EntityImages: { signedUrls, upload } }));
 vi.mock('./apiClient', () => ({ authHeaders: async () => ({ 'Content-Type': 'application/json' }) }));
 
 import {
-  composePrompt, findPortraitSubjects, generatePicture, labelReferences, mentionedPeople, pictureBrief,
+  NO_WRITING, composePrompt, findPortraitSubjects, generatePicture, labelReferences, mentionedPeople, pictureBrief,
   picturePeople, plainText, type PicturePerson,
 } from './pictureGeneration';
 
@@ -122,7 +122,17 @@ describe('labelReferences and composePrompt', () => {
       expect.stringMatching(/^Reference image 1 shows Vex\./),
       'Vex at the docks',
       'Pen-and-ink sketch with a light wash, on aged paper.',
+      NO_WRITING,
     ]);
+  });
+
+  it('asks for no names or other writing in the picture', () => {
+    expect(NO_WRITING).toMatch(/no names/);
+    expect(composePrompt('Portrait of Vex, fence.', 'painted', []).endsWith(NO_WRITING)).toBe(true);
+  });
+
+  it('has a high fantasy style', () => {
+    expect(composePrompt('Vex on a cliff', 'high-fantasy', []).split('\n\n')).toEqual(['Vex on a cliff', expect.stringMatching(/^Epic high fantasy art/), NO_WRITING]);
   });
 
   it('keeps the whole thing within the limit', () => {

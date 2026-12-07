@@ -515,6 +515,7 @@ describe('campaign assistant — pictures', () => {
   it('makes a place an old map unless told otherwise', () => {
     expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town' })).toMatchObject({ style: 'map', shape: 'wide', people: [] });
     expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town', style: 'painted' })).toMatchObject({ style: 'painted' });
+    expect(backend().pictureRequest!({ for: 'location', id: 'loc-1', prompt: 'The town', style: 'high-fantasy' })).toMatchObject({ style: 'high-fantasy' });
   });
 
   it('has no picture for a record that isn’t in the campaign, or with nothing to show', () => {

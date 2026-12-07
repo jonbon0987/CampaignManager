@@ -15,10 +15,11 @@ import type { Item, Location, NPC, PlayerCharacter, Scene } from './database.typ
 export type { PictureShape } from './imageRequest';
 
 export type PictureKind = 'npc' | 'pc' | 'location' | 'item' | 'scene';
-export type PictureStyleId = 'painted' | 'ink' | 'watercolor' | 'map';
+export type PictureStyleId = 'painted' | 'high-fantasy' | 'ink' | 'watercolor' | 'map';
 
 export const PICTURE_STYLES: { id: PictureStyleId; label: string; words: string }[] = [
   { id: 'painted', label: 'Painted', words: 'Painted fantasy illustration, rich color, dramatic lighting, fine detail.' },
+  { id: 'high-fantasy', label: 'High fantasy', words: 'Epic high fantasy art: heroic and luminous, glowing magic in the air, a grand sweeping backdrop, vivid saturated color, polished fine detail.' },
   { id: 'ink', label: 'Ink sketch', words: 'Pen-and-ink sketch with a light wash, on aged paper.' },
   { id: 'watercolor', label: 'Watercolor', words: 'Loose watercolor painting, soft edges, muted fantasy palette.' },
   { id: 'map', label: 'Old map', words: 'Hand-drawn fantasy map seen from above, ink and faded color on aged parchment, no lettering or labels.' },
@@ -186,13 +187,20 @@ export function labelReferences(people: PicturePerson[]): string {
   return `${who} Keep each of them looking as they do in their reference image: the same face, hair, build and clothing.`;
 }
 
-/** The full description sent to the model: who the references are, the picture, then the style. */
+/**
+ * The prompt names the people in it ("Portrait of Sable Thorne…") so their
+ * references line up, and the model will sometimes write those names into the
+ * picture as a caption or a sign. This says not to.
+ */
+export const NO_WRITING = 'No text anywhere in the picture: no names, captions, titles, labels, signs or lettering.';
+
+/** The full description sent to the model: who the references are, the picture, the style, then no writing. */
 export function composePrompt(prompt: string, style: PictureStyleId, people: PicturePerson[]): string {
   const labels = labelReferences(people);
   const words = PICTURE_STYLES.find(s => s.id === style)?.words ?? '';
-  const room = MAX_PICTURE_PROMPT - labels.length - words.length - 8;
+  const room = MAX_PICTURE_PROMPT - labels.length - words.length - NO_WRITING.length - 12;
   const body = prompt.replace(/\s+/g, ' ').trim().slice(0, Math.max(0, room));
-  return [labels, body, words].filter(Boolean).join('\n\n');
+  return [labels, body, words, NO_WRITING].filter(Boolean).join('\n\n');
 }
 
 async function toBase64(blob: Blob): Promise<string> {
