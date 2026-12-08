@@ -11,6 +11,7 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { RollableText } from '../ui/RollableText';
 import { SpellCard } from '../srd/SpellCard';
+import type { Caster } from '../../lib/spellTailor';
 import { useSrdEdition } from '../../hooks/useSrdEdition';
 import { useSrdSpells } from '../../hooks/useSrdSpells';
 import { findSrdSpell, type SrdEdition, type SrdSpell } from '../../lib/srd';
@@ -66,12 +67,14 @@ function Row({ label, pips, children }: { label: string; pips?: React.ReactNode;
   );
 }
 
-export function SheetSpells({ sc, source, onChange, edition }: {
+export function SheetSpells({ sc, source, onChange, edition, caster }: {
   sc: Spellcasting;
   source: string;
   onChange?: (next: Spellcasting) => void;
   /** The SRD the sheet was copied from; otherwise the campaign's rules. */
   edition?: SrdEdition | null;
+  /** What the sheet casts with, so an opened spell reads with its DC, to-hit and modifier. */
+  caster?: Caster | null;
 }) {
   const g = spellGroups(sc);
   const line = castingLine(sc);
@@ -124,7 +127,7 @@ export function SheetSpells({ sc, source, onChange, edition }: {
       {open && (
         <div className="sb-spell-card">
           <IconButton className="sb-spell-card-close" title="Close" aria-label={`Close ${open.name}`} onClick={() => setOpen(null)}>✕</IconButton>
-          <SpellCard spell={open} edition={ed} heading="h4" />
+          <SpellCard spell={open} edition={ed} heading="h4" caster={caster} casterName={source} />
         </div>
       )}
     </SheetSection>

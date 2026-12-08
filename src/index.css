@@ -2088,6 +2088,11 @@ button.cm-tree-caret.is-btn:hover { color: var(--ink); }
 .srd-facts dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); }
 .srd-higher { font-size: var(--fs-md); color: var(--ink-2); }
 .srd-higher-label { font-weight: 600; font-style: italic; color: var(--ink); }
+.srd-caster { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
+.srd-caster-label { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .1em; text-transform: uppercase; color: var(--arcane); }
+/* A number worked out from the sheet: "DC 14", "+3". Dice and to-hits are .rl-chip buttons. */
+.srd-tailor { color: var(--arcane); background: var(--arcane-bg); border: 1px solid var(--arcane-line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.srd-paren { white-space: nowrap; }
 .srd-classes { margin: 0; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .08em; color: var(--ink-3); }
 .srd-spell.is-inline { gap: 8px; padding: 12px 14px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); }
 .srd-spell.is-inline .srd-name { font-size: var(--fs-lg); }

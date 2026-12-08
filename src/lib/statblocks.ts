@@ -70,6 +70,15 @@ export function abilityModLabel(score: number): string {
   return mod >= 0 ? `+${mod}` : `${mod}`;
 }
 
+/** A creature's proficiency bonus by its challenge rating ("1/4" → 2, "9" → 4), or null when the CR isn't one. */
+export function proficiencyForCr(cr: string | null | undefined): number | null {
+  if (!cr?.trim()) return null;
+  const t = cr.trim();
+  const n = t === '1/8' ? 0.125 : t === '1/4' ? 0.25 : t === '1/2' ? 0.5 : Number(t);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n <= 4 ? 2 : Math.min(9, 2 + Math.ceil((n - 4) / 4));
+}
+
 // Shared empty-state predicate used by the StatBlockPanel and view modal.
 export function isStatBlockEmpty(m: MonsterStatblock): boolean {
   return !m.content && !m.dm_notes && !m.spellcasting

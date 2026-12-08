@@ -85,6 +85,22 @@ describe('a stat sheet as read at the table', () => {
     expect(screen.queryByRole('article', { name: 'Fireball' })).toBeNull();
   });
 
+  it('reads an opened spell as the sheet casts it: its DC, to-hit, modifier and level', async () => {
+    render(<StatBlockBody m={sheet({ int: 17, content: `${sheet().content}\n\nThe mage is a 9th-level spellcaster.` })} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fireball' }));
+    const card = screen.getByRole('article', { name: 'Fireball' });
+    expect(within(card).getByText('As Mage casts it')).toBeTruthy();
+    expect(within(card).getByText(/spell save DC 14 · \+6 to hit · Intelligence \+3 · 9th-level spellcaster/)).toBeTruthy();
+    expect(within(card).getByText('DC 14').className).toBe('srd-tailor');
+    expect(within(card).getByRole('button', { name: '8d6' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fire Bolt' }));
+    const bolt = screen.getByRole('article', { name: 'Fire Bolt' });
+    expect(within(bolt).getByRole('button', { name: '+6 to hit' })).toBeTruthy();
+    expect(within(bolt).getByText(/its 9th level:/)).toBeTruthy();
+    // The 5th-level step in the text, and again as what it does at the mage's 9th level.
+    expect(within(bolt).getAllByRole('button', { name: '2d10' })).toHaveLength(2);
+  });
+
   it('reads spells from the SRD the sheet was copied from', async () => {
     render(<StatBlockBody m={sheet({ tags: 'SRD 5.2.1' })} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Fly' }));

@@ -15,7 +15,8 @@ const TITLE: Record<Rollable['kind'], string> = {
   check: 'Roll it · shift: advantage · alt: disadvantage',
 };
 
-function RollChip({ text, rollable, source }: { text: string; rollable: Rollable; source?: string }) {
+/** One number to roll. `what` names it in the dice log in place of "damage", "+5 to hit" or the check. */
+export function RollChip({ text, rollable, source, what: named }: { text: string; rollable: Rollable; source?: string; what?: string }) {
   const play = usePlayMaybe();
   const [last, setLast] = useState<DiceRoll | null>(null);
 
@@ -24,7 +25,7 @@ function RollChip({ text, rollable, source }: { text: string; rollable: Rollable
     const r = rollable.kind === 'damage'
       ? roll(e.shiftKey ? critical(rollable.spec) : rollable.spec)
       : rollD20(rollable.mod, mode);
-    const what = rollable.kind === 'attack' ? `${rollable.mod >= 0 ? '+' : ''}${rollable.mod} to hit`
+    const what = named ? named : rollable.kind === 'attack' ? `${rollable.mod >= 0 ? '+' : ''}${rollable.mod} to hit`
       : rollable.kind === 'check' ? rollable.label
       : 'damage';
     setLast(r);
