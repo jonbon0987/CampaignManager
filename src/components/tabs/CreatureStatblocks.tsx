@@ -22,7 +22,8 @@ import { SrdLibrary } from '../srd/SrdLibrary';
 import { sheetEdition, srdToStatblock, type SrdEdition, type SrdMonster } from '../../lib/srd';
 import type { MonsterStatblock } from '../../lib/database.types';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { abilityModLabel } from '../../lib/statblocks';
+import { abilityModLabel, proficiencyForCr } from '../../lib/statblocks';
+import { casterFromSheet } from '../../lib/spellTailor';
 import { emptyMonsterForm } from '../../lib/statblocks';
 import { CHALLENGE_RATINGS } from '../../lib/statblocks';
 import { Input, Textarea } from '../ui/Input';
@@ -31,19 +32,10 @@ import { Input, Textarea } from '../ui/Input';
 // --------------- Helpers ---------------
 
 
-// Standard 5e CR → proficiency bonus table
+// Standard 5e CR → proficiency bonus, as the sheet shows it.
 function profBonus(cr: string | null): string | null {
-  if (!cr) return null;
-  const crNum = cr === '1/8' ? 0.125 : cr === '1/4' ? 0.25 : cr === '1/2' ? 0.5 : Number(cr);
-  if (Number.isNaN(crNum)) return null;
-  if (crNum <= 4) return '+2';
-  if (crNum <= 8) return '+3';
-  if (crNum <= 12) return '+4';
-  if (crNum <= 16) return '+5';
-  if (crNum <= 20) return '+6';
-  if (crNum <= 24) return '+7';
-  if (crNum <= 28) return '+8';
-  return '+9';
+  const p = proficiencyForCr(cr);
+  return p == null ? null : `+${p}`;
 }
 
 
@@ -185,7 +177,7 @@ export function StatBlockBody({ m, onSpellcasting }: { m: MonsterStatblock; onSp
       {/* Traits, actions, bonus actions… each under its heading, then the spells */}
       {(m.content || m.spellcasting) && (
         <SheetAbilities content={m.content} source={m.name}
-          spells={m.spellcasting && <SheetSpells sc={m.spellcasting} source={m.name} onChange={onSpellcasting} edition={sheetEdition(m)} />} />
+          spells={m.spellcasting && <SheetSpells sc={m.spellcasting} source={m.name} onChange={onSpellcasting} edition={sheetEdition(m)} caster={casterFromSheet(m)} />} />
       )}
 
       {/* DM Notes */}

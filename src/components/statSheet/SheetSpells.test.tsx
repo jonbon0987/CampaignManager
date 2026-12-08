@@ -55,6 +55,24 @@ describe('a stat sheet as read at the table', () => {
     expect(rested.slots[0].used).toBe(0);
   });
 
+  it('keeps a box the same, ticked or not, so ticking never shifts the row', () => {
+    render(<StatBlockBody m={sheet()} onSpellcasting={vi.fn()} />);
+    const spent = screen.getByRole('button', { name: '1st-level slots, use 1' });
+    const fresh = screen.getByRole('button', { name: '1st-level slots, use 2' });
+    expect(spent.className).toContain('on');
+    expect(fresh.className).not.toContain('on');
+    // The tick is in both; only the spent box shows it.
+    expect([spent.textContent, fresh.textContent]).toEqual(['✓', '✓']);
+  });
+
+  it('keeps each spell’s comma with its name, so a line never starts with one', () => {
+    const { container } = render(<StatBlockBody m={sheet({ spellcasting: mage({ spells: [
+      { id: 'a', name: 'Greater Invisibility', level: 1, uses: null, used: 0 },
+      { id: 'b', name: 'Ice Storm', level: 1, uses: null, used: 0 },
+    ] }) })} />);
+    expect(Array.from(container.querySelectorAll('.sb-spell-item')).map(e => e.textContent)).toEqual(['Greater Invisibility,', 'Ice Storm']);
+  });
+
   it('opens what an SRD spell does, and leaves names the SRD hasn’t as text', async () => {
     render(<StatBlockBody m={sheet({ spellcasting: mage({ spells: [...mage().spells, { id: 'e', name: 'Hex Bolt', level: 1, uses: null, used: 0 }] }) })} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Fireball' }));
@@ -65,6 +83,26 @@ describe('a stat sheet as read at the table', () => {
     expect(screen.queryByRole('button', { name: 'Hex Bolt' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close Fireball' }));
     expect(screen.queryByRole('article', { name: 'Fireball' })).toBeNull();
+  });
+
+  it('reads an opened spell as the sheet casts it: its DC, to-hit, modifier and level', async () => {
+    render(<StatBlockBody m={sheet({ int: 17, content: `${sheet().content}\n\nThe mage is a 9th-level spellcaster.` })} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fireball' }));
+    const card = screen.getByRole('article', { name: 'Fireball' });
+    // A save spell: its DC, and no to-hit.
+    expect(card.querySelector('.srd-caster')!.textContent).toBe('As Mage casts it · spell save DC 14');
+    expect(within(card).getByText('DC 14').className).toBe('srd-tailor');
+    expect(within(card).getByRole('button', { name: '8d6' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fire Bolt' }));
+    const bolt = screen.getByRole('article', { name: 'Fire Bolt' });
+    expect(bolt.querySelector('.srd-caster')!.textContent).toBe('As Mage casts it · +6 to hit · 9th-level spellcaster');
+    expect(within(bolt).getByRole('button', { name: '+6 to hit' })).toBeTruthy();
+    expect(within(bolt).getByText(/its 9th level:/)).toBeTruthy();
+    // The 5th-level step in the text, and again as what it does at the mage's 9th level.
+    expect(within(bolt).getAllByRole('button', { name: '2d10' })).toHaveLength(2);
+    // A spell with nothing of the caster's in it has no line.
+    fireEvent.click(screen.getByRole('button', { name: 'Fly' }));
+    expect(screen.getByRole('article', { name: 'Fly' }).querySelector('.srd-caster')).toBeNull();
   });
 
   it('reads spells from the SRD the sheet was copied from', async () => {

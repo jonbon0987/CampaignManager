@@ -38,6 +38,7 @@
 .sb-spell-one { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; white-space: nowrap; }
 .sb-spell-level { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); }
 .sb-spell-none { color: var(--ink-3); font-style: italic; }
+.sb-spell-item { white-space: nowrap; }
 .sb-spell-link { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
 .sb-spell-link:hover, .sb-spell-link.is-open { color: var(--gold); text-decoration-color: var(--gold); }
 .sb-spell-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
@@ -49,11 +50,11 @@
 .sb-pip {
   width: 13px; height: 13px; padding: 0; border-radius: 3px;
   border: 1px solid var(--arcane-line); background: transparent; cursor: pointer;
-  display: inline-grid; place-items: center; color: var(--bg); font-size: 9px; line-height: 1;
+  display: inline-grid; place-items: center; color: transparent; font-size: 9px; line-height: 1;
 }
 .sb-pip:hover { border-color: var(--arcane); }
 .sb-pip:focus-visible { outline: 2px solid var(--arcane); outline-offset: 1px; }
-.sb-pip.on { background: var(--arcane); border-color: var(--arcane); }
+.sb-pip.on { background: var(--arcane); border-color: var(--arcane); color: var(--bg); }
 .sb-pip.is-static { cursor: default; }
 .sb-pips-left { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); margin-left: 2px; }
 
