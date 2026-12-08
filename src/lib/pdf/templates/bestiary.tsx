@@ -1,10 +1,13 @@
 // Template: stat sheets, drawn as classic stat blocks: name and type, the
-// defences, the six abilities, the properties, then traits and actions.
+// defences, the six abilities, the properties, then each section of traits and
+// actions under its heading, and the spells.
 
 import { Text, View } from '@react-pdf/renderer';
 import type { MonsterStatblock } from '../../database.types';
 import { anchor } from '../context';
 import { Markdown, pdfText } from '../markdown';
+import { parseSections, SHEET_SECTIONS } from '../../statSections';
+import { castingLine, spellLines } from '../../spellcasting';
 import { Anchor, DmNotes, bookmarkProp } from '../primitives';
 import type { BookSection } from './section';
 import { byText, type PdfCtx } from './shared';
@@ -29,6 +32,7 @@ export function StatBlock({ ctx, statblock: m }: { ctx: PdfCtx; statblock: Monst
     ['Senses', m.senses], ['Languages', m.languages], ['Challenge', m.challenge_rating],
   ];
   const hasScores = ABILITIES.some(a => m[a] != null);
+  const sections = parseSections(m.content);
   return (
     <View style={s.stat} {...bookmarkProp(m.name || 'Unnamed creature')}>
       <View wrap={false} minPresenceAhead={60}>
@@ -55,8 +59,24 @@ export function StatBlock({ ctx, statblock: m }: { ctx: PdfCtx; statblock: Monst
         {props.some(([, v]) => v?.trim()) && <View style={s.statRule} />}
         {props.map(([k, v]) => line(k, v))}
       </View>
-      {m.content?.trim() && <View style={s.statRule} />}
-      <Markdown md={m.content} s={s} />
+      {(m.content?.trim() || m.spellcasting) && <View style={s.statRule} />}
+      <Markdown md={sections.overview} s={s} />
+      {SHEET_SECTIONS.map(({ key, label }) => sections[key] && (
+        <View key={key}>
+          <Text style={s.statSection} minPresenceAhead={24}>{label}</Text>
+          <Markdown md={sections[key]} s={s} />
+        </View>
+      ))}
+      {m.spellcasting && (
+        <View wrap={false}>
+          <Text style={s.statSection}>Spells &amp; cantrips</Text>
+          {castingLine(m.spellcasting) && <Text style={[s.statLine, s.meta]}>{pdfText(castingLine(m.spellcasting))}</Text>}
+          {spellLines(m.spellcasting).map(l => {
+            const [head, ...rest] = l.split(': ');
+            return <Text key={l} style={s.statLine}><Text style={s.statLabel}>{pdfText(head)}{rest.length ? ': ' : ''}</Text>{pdfText(rest.join(': '))}</Text>;
+          })}
+        </View>
+      )}
       {m.tags?.trim() && <Text style={[s.meta, { marginTop: 4 }]}>{pdfText(m.tags)}</Text>}
       <DmNotes ctx={ctx} md={m.dm_notes} />
     </View>

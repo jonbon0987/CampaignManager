@@ -19,6 +19,7 @@
 
 import { NUMBER_RANGES } from './fieldLimits';
 import { ITEM_TYPES, RARITIES } from './items';
+import { normalizeSpellcasting, spellcastingFromText } from './spellcasting';
 
 // Columns the assistant is allowed to write, per action type. Transcribed from
 // the Row interfaces in database.types.ts, minus the server-managed fields
@@ -37,7 +38,7 @@ const COLUMNS: Record<string, string[]> = {
   upsertHook: ['title', 'category', 'description', 'state', 'last_updated_session', 'is_active', 'dm_only_notes', 'clock_size', 'clock_filled', 'clock_label', 'npc_ids', 'location_ids', 'faction_ids', 'module_id', 'player_text'],
   upsertLore: ['title', 'category', 'content', 'dm_only'],
   upsertModule: ['chapter', 'title', 'synopsis', 'status', 'played_session', 'encounters', 'rewards', 'dm_notes', 'faction_id', 'node_role'],
-  upsertMonsterStatblock: ['name', 'creature_type', 'challenge_rating', 'armor_class', 'ac_descriptor', 'hit_points', 'hit_dice', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'saving_throws', 'skills', 'damage_immunities', 'damage_resistances', 'condition_immunities', 'senses', 'languages', 'content', 'dm_notes', 'tags', 'sort_order'],
+  upsertMonsterStatblock: ['name', 'creature_type', 'challenge_rating', 'armor_class', 'ac_descriptor', 'hit_points', 'hit_dice', 'speed', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'saving_throws', 'skills', 'damage_immunities', 'damage_resistances', 'condition_immunities', 'senses', 'languages', 'content', 'spellcasting', 'dm_notes', 'tags', 'sort_order'],
   upsertSubmodule: ['module_id', 'title', 'submodule_type', 'summary', 'content', 'dm_notes', 'sort_order', 'linked_monster_ids', 'linked_encounter_ids'],
   upsertScene: ['submodule_id', 'title', 'scene_type', 'summary', 'content', 'read_aloud', 'dm_notes', 'sort_order', 'linked_monster_ids'],
   upsertRelationship: ['from_id', 'from_kind', 'to_id', 'to_kind', 'relationship_type', 'label'],
@@ -135,6 +136,13 @@ export function normalizeAssistantPayload<T>(type: string, payload: T): T {
     // No rarity means the item isn't magic: "none" or "mundane" reads that way too.
     if ('rarity' in out && out.rarity !== null) out.rarity = option(out.rarity, RARITIES) ?? null;
     if ('attunement' in out) out.attunement = out.attunement === true || out.attunement === 'true';
+  } else if (type === 'upsertMonsterStatblock') {
+    if ('spellcasting' in out) out.spellcasting = normalizeSpellcasting(out.spellcasting);
+    else if (typeof out.content === 'string') {
+      // Spell lists written into the text ("1st level (4 slots): …") become spells to tick off.
+      const read = spellcastingFromText(out.content);
+      if (read.spellcasting) { out.content = read.content; out.spellcasting = read.spellcasting; }
+    }
   } else if (type === 'addTreasury') {
     // A ledger line is only ever added; it has no id of its own to send.
     delete out.id;

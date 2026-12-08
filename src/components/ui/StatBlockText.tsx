@@ -62,7 +62,7 @@ function EntityChip({ entityType, id, displayName, onRemove }: EntityChipProps) 
 
 interface StatBlockTextProps {
   text: string | null | undefined;
-  as?: 'pre' | 'p' | 'div';
+  as?: 'pre' | 'p' | 'div' | 'span';
   style?: CSSProperties;
   className?: string;
   /** Make the attack, damage and save numbers dice to click, naming the creature in the dice log. */

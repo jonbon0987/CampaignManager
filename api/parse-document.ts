@@ -195,7 +195,7 @@ const extractionPasses: ExtractionPass[] = [
     label: 'creature stat sheets',
     focusInstruction: `Extract ONLY creature/monster stat blocks from the document. These are mechanical game statistics for creatures, NPCs, or player characters — armor class, hit points, ability scores, actions, traits, etc.
 
-For the "content" field, use markdown to format the stat block's traits, actions, reactions, legendary actions, and any other abilities. Use **bold** for ability names. Group them under markdown headings (### Traits, ### Actions, ### Reactions, ### Legendary Actions, etc.).
+For the "content" field, use markdown to format the stat block's traits, actions, reactions, legendary actions, and any other abilities. Use **bold** for ability names. Group them under markdown headings, in this order and only those it has: ### Traits, ### Actions, ### Bonus Actions, ### Reactions, ### Legendary Actions, ### Lair Actions. Keep a spellcaster's spell lists as written ("1st level (4 slots): …", "2/Day each: …") under its Spellcasting entry; they become spells to tick off.
 
 Do NOT extract NPCs, PCs, locations, or other narrative data here — only mechanical stat blocks.`,
     actionSchemas: [

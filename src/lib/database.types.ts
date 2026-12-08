@@ -11,6 +11,7 @@
 // -----------------------------------------------------------
 
 import type { Fight } from './combat';
+import type { Spellcasting } from './spellcasting';
 
 export type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 
@@ -465,7 +466,8 @@ export type MonsterStatblock = {
   condition_immunities: string | null;
   senses: string | null;
   languages: string | null;
-  content: string | null;
+  content: string | null;            // traits, actions, bonus actions… each under a "### Actions" heading (lib/statSections)
+  spellcasting: Spellcasting | null; // spells & cantrips with their uses (lib/spellcasting, migrations/0056)
   dm_notes: string | null;
   tags: string | null;
   sort_order: number;
@@ -654,7 +656,7 @@ export type ModuleSheet = {
   created_at: string;
   updated_at: string;
 };
-export type MonsterStatblockInsert = Omit<MonsterStatblock, "id" | "user_id" | "created_at" | "updated_at">;
+export type MonsterStatblockInsert = Omit<MonsterStatblock, "id" | "user_id" | "created_at" | "updated_at" | "spellcasting"> & { spellcasting?: Spellcasting | null };
 
 // --------------- Encounter Builder ---------------
 
@@ -1119,7 +1121,7 @@ export interface Database {
       };
       monster_statblocks: {
         Row: MonsterStatblock;
-        Insert: Omit<MonsterStatblock, 'id' | 'created_at' | 'updated_at'> & { id?: string };
+        Insert: Omit<MonsterStatblock, 'id' | 'created_at' | 'updated_at' | 'spellcasting'> & { id?: string; spellcasting?: Spellcasting | null };
         Update: Partial<Omit<MonsterStatblock, 'id' | 'created_at' | 'updated_at'>>;
         Relationships: [];
       };

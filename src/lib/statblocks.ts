@@ -2,8 +2,9 @@
 // panel and the AI completion. Kept out of the components so those files
 // export only components (React Fast Refresh needs that).
 import type { MonsterStatblock } from './database.types';
+import type { Spellcasting } from './spellcasting';
 
-/** The stat-sheet editor's form: every field as the text the person typed. */
+/** The stat-sheet editor's form: every field as the text the person typed, and the spells. */
 export type MonsterForm = {
   name: string;
   creature_type: string;
@@ -29,7 +30,11 @@ export type MonsterForm = {
   content: string;
   dm_notes: string;
   tags: string;
+  spellcasting: Spellcasting | null;
 };
+
+/** The form's text fields (all but the spells). */
+export type MonsterTextKey = Exclude<keyof MonsterForm, 'spellcasting'>;
 
 export const emptyMonsterForm = (): MonsterForm => ({
   name: '',
@@ -56,6 +61,7 @@ export const emptyMonsterForm = (): MonsterForm => ({
   content: '',
   dm_notes: '',
   tags: '',
+  spellcasting: null,
 });
 
 /** An ability modifier as shown on a sheet: "+2", "-1". (lib/combat.ts has the numeric one.) */
@@ -66,7 +72,7 @@ export function abilityModLabel(score: number): string {
 
 // Shared empty-state predicate used by the StatBlockPanel and view modal.
 export function isStatBlockEmpty(m: MonsterStatblock): boolean {
-  return !m.content && !m.dm_notes
+  return !m.content && !m.dm_notes && !m.spellcasting
     && m.armor_class == null && m.hit_points == null && !m.speed
     && m.str == null && m.dex == null && m.con == null
     && m.int == null && m.wis == null && m.cha == null
@@ -89,7 +95,7 @@ export const CHALLENGE_RATINGS = [
   '21', '22', '23', '24', '25', '26', '27', '28', '29', '30',
 ];
 
-export const ABILITY_KEYS: Array<{ key: keyof MonsterForm; label: string }> = [
+export const ABILITY_KEYS: Array<{ key: MonsterTextKey; label: string }> = [
   { key: 'str', label: 'STR' },
   { key: 'dex', label: 'DEX' },
   { key: 'con', label: 'CON' },

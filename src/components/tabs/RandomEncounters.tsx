@@ -27,7 +27,7 @@ import type { RandomEncounterTable, Encounter } from '../../lib/database.types';
 export default function RandomEncounters({ onImportFromWorld, openId, onOpenConsumed }: { onImportFromWorld?: () => void; openId?: string | null; onOpenConsumed?: () => void }) {
   const {
     randomEncounterTables, upsertRandomEncounterTable, deleteRandomEncounterTable,
-    monsterStatblocks, pcs, upsertEncounter,
+    monsterStatblocks, setStatblockSpellcasting, pcs, upsertEncounter,
   } = useCampaign();
   const confirm = useConfirm();
 
@@ -179,6 +179,7 @@ export default function RandomEncounters({ onImportFromWorld, openId, onOpenCons
           <InitiativeTracker
             encounter={runningEncounter}
             statblocks={monsterStatblocks}
+            onSpellcasting={setStatblockSpellcasting}
             party={partyMembers}
             onClose={() => setRunningEncounter(null)}
           />

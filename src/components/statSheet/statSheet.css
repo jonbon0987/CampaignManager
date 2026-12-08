@@ -1,0 +1,71 @@
+/* A stat sheet's abilities and spells, as read in the rail and the SRD library. */
+
+/* ── Sections: Traits, Actions, Bonus actions… ── */
+.sb-secs { display: flex; flex-direction: column; gap: 14px; }
+.sb-overview { font-family: var(--serif); font-size: var(--fs-md); color: var(--ink-2); font-style: italic; line-height: 1.55; }
+.sb-overview p { margin: 0 0 4px; }
+.sb-overview.is-plain { font-style: normal; color: var(--ink); }
+.sb-overview.is-plain p { margin-bottom: 6px; }
+.sb-sec-h {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 6px; padding-bottom: 3px;
+  border-bottom: 1px solid var(--gold-line);
+  font-family: var(--display); font-size: var(--fs-md); font-weight: 600; letter-spacing: .04em;
+  color: var(--gold);
+}
+.sb-sec-h-text { flex: 1; min-width: 0; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; }
+.sb-sec.is-spells .sb-sec-h { color: var(--arcane); border-bottom-color: var(--arcane-line); }
+.sb-entry {
+  margin: 0 0 6px; font-family: var(--serif); font-size: var(--fs-md); line-height: 1.55; color: var(--ink);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.sb-entry:last-child { margin-bottom: 0; }
+.sb-entry-name { font-weight: 700; font-style: italic; color: var(--ink); }
+.sb-entry.is-item { padding-left: 14px; position: relative; color: var(--ink-2); }
+.sb-entry.is-item::before { content: '•'; position: absolute; left: 3px; color: var(--ink-3); }
+
+/* ── Spells & cantrips ── */
+.sb-cast { margin: 0 0 8px; font-family: var(--serif); font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; }
+.sb-spell-rows { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 10px; row-gap: 6px; align-items: baseline; }
+.sb-spell-row { display: contents; }
+.sb-spell-all { grid-column: 1 / -1; }
+.sb-spell-slots { display: inline-flex; }
+.sb-spell-label {
+  font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ink-3); white-space: nowrap;
+}
+.sb-spell-names { font-family: var(--serif); font-size: var(--fs-md); color: var(--ink); line-height: 1.55; }
+.sb-spell-one { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; white-space: nowrap; }
+.sb-spell-level { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); }
+.sb-spell-none { color: var(--ink-3); font-style: italic; }
+
+/* A use or slot to tick off. Filled once spent. */
+.sb-pips { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.sb-pip {
+  width: 13px; height: 13px; padding: 0; border-radius: 3px;
+  border: 1px solid var(--arcane-line); background: transparent; cursor: pointer;
+  display: inline-grid; place-items: center; color: var(--bg); font-size: 9px; line-height: 1;
+}
+.sb-pip:hover { border-color: var(--arcane); }
+.sb-pip:focus-visible { outline: 2px solid var(--arcane); outline-offset: 1px; }
+.sb-pip.on { background: var(--arcane); border-color: var(--arcane); }
+.sb-pip.is-static { cursor: default; }
+.sb-pips-left { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); margin-left: 2px; }
+
+/* ── The editor's spells ── */
+.ss-casting { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.ss-slots { display: grid; grid-template-columns: repeat(9, minmax(36px, 1fr)); gap: 6px; }
+.ss-slot { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.ss-slot .as-input { text-align: center; padding-left: 2px; padding-right: 2px; }
+.ss-slot-label { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); }
+.ss-list { display: flex; flex-direction: column; gap: 6px; }
+.ss-head, .ss-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 76px 28px; gap: 8px; align-items: center; }
+.ss-head { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.ss-row .as-input, .ss-row .as-select { width: 100%; }
+.ss-empty { font-family: var(--serif); font-size: var(--fs-sm); color: var(--ink-3); font-style: italic; margin: 0; }
+.ss-hint { font-family: var(--serif); font-size: var(--fs-sm); color: var(--ink-3); margin: -12px 0 16px; }
+@media (max-width: 560px) {
+  .ss-casting { grid-template-columns: 1fr 1fr; }
+  .ss-slots { grid-template-columns: repeat(5, minmax(36px, 1fr)); }
+  .ss-head, .ss-row { grid-template-columns: minmax(0, 1fr) 92px 64px 28px; }
+}

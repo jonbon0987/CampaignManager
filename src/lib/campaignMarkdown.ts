@@ -16,6 +16,8 @@ import type {
   RandomEncounterTable, RecordingMoment, Scene, Session, SessionRecording, Submodule, TranscriptSegment,
   TreasuryEntry,
 } from './database.types';
+import { parseSections, serializeSections } from './statSections';
+import { castingLine, normalizeSpellcasting, spellLines } from './spellcasting';
 
 export interface ExportTables {
   player_characters: PlayerCharacter[];
@@ -440,7 +442,11 @@ function bestiary(data: CampaignExport): string {
       ['Damage resistances', s.damage_resistances], ['Condition immunities', s.condition_immunities],
       ['Senses', s.senses], ['Languages', s.languages], ['Tags', s.tags],
     ] as [string, string | null][]).filter(([, v]) => v?.trim()).map(([k, v]) => `${k}: ${v}`));
-    md.para(s.content).section('DM notes', s.dm_notes);
+    // Each section under its own heading, whichever way the sheet wrote them.
+    md.para(serializeSections(parseSections(s.content)));
+    const sc = normalizeSpellcasting(s.spellcasting);
+    if (sc) md.list('Spells & cantrips', [castingLine(sc), ...spellLines(sc)].filter(Boolean));
+    md.section('DM notes', s.dm_notes);
   }
   return md.toString();
 }

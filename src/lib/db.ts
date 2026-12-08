@@ -8,6 +8,7 @@
 import { supabase } from './supabase';
 import { validateFieldLimits } from './fieldLimits';
 import { restoreErrorMessage } from './trash';
+import { normalizeSpellcasting, type Spellcasting } from './spellcasting';
 import type {
   DbWorld, DbWorldInsert,
   Campaign, CampaignInsert, CampaignWithCount,
@@ -986,13 +987,24 @@ export const MonsterStatblocks = {
   async upsert(monster: MonsterStatblockInsert & { id?: string }): Promise<MonsterStatblock> {
     validateFieldLimits('monster_statblocks', monster);
     const user_id = await getUserId();
+    // Whatever wrote the spells (the editor, the assistant, an import), they're stored in one shape.
+    const row = 'spellcasting' in monster ? { ...monster, spellcasting: normalizeSpellcasting(monster.spellcasting) } : monster;
     const { data, error } = await supabase
       .from('monster_statblocks')
-      .upsert({ ...monster, user_id })
+      .upsert({ ...row, user_id })
       .select()
       .single();
     if (error) throw error;
     return data;
+  },
+
+  /** Only the spells: a use or slot ticked off at the table, without touching the rest of the sheet. */
+  async setSpellcasting(id: string, spellcasting: Spellcasting | null): Promise<void> {
+    const { error } = await supabase
+      .from('monster_statblocks')
+      .update({ spellcasting: normalizeSpellcasting(spellcasting) })
+      .eq('id', id);
+    if (error) throw error;
   },
 
   async delete(id: string): Promise<void> {

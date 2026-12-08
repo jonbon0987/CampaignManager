@@ -7,6 +7,7 @@ import { useDeletedToast } from '../hooks/useDeletedToast';
 import { RESTORED_EVENT } from '../lib/trash';
 import type { CampaignOverview } from '../types';
 import { errorMessage } from '../lib/errors';
+import type { Spellcasting } from '../lib/spellcasting';
 import { NO_NPC_DETAILS, detailsOfLink, splitNpcDetails, withCampaignDetails, type NpcDetails } from '../lib/npcDetails';
 import {
   Campaigns as CampaignsDB,
@@ -170,6 +171,8 @@ interface CampaignContextType {
   monsterStatblocks: MonsterStatblock[];
   upsertMonsterStatblock: (m: Omit<MonsterStatblockInsert, 'campaign_id'> & { id?: string }) => Promise<MonsterStatblock>;
   deleteMonsterStatblock: (id: string) => Promise<void>;
+  /** A stat sheet's spells only: a use or slot ticked off at the table. Shows at once, saves behind. */
+  setStatblockSpellcasting: (id: string, spellcasting: Spellcasting | null) => void;
 
   // Encounters
   encounters: Encounter[];
@@ -907,6 +910,15 @@ export function CampaignProvider({ children, campaignId, worldId }: { children: 
     setMonsterStatblocks(prev => prev.filter(m => m.id !== id));
   }, [selectedCampaignId]);
 
+  // Ticks save one after another, so a quick run of them lands in order.
+  const spellSaves = useRef(Promise.resolve());
+  const setStatblockSpellcasting = useCallback((id: string, spellcasting: Spellcasting | null) => {
+    setMonsterStatblocks(prev => prev.map(m => (m.id === id ? { ...m, spellcasting } : m)));
+    spellSaves.current = spellSaves.current
+      .then(() => MonsterStatblocksDB.setSpellcasting(id, spellcasting))
+      .catch(err => toast(errorMessage(err), 'error'));
+  }, [toast]);
+
   return (
     <CampaignContext.Provider value={{
       campaigns, selectedCampaignId, selectedCampaign,
@@ -957,6 +969,7 @@ export function CampaignProvider({ children, campaignId, worldId }: { children: 
       deleteModuleSheet: withToast(deleteModuleSheet),
       monsterStatblocks,
       upsertMonsterStatblock: withToast(upsertMonsterStatblock),
+      setStatblockSpellcasting,
       deleteMonsterStatblock: withUndo(deleteMonsterStatblock, 'monster_statblocks', 'Stat sheet deleted'),
       encounters,
       upsertEncounter: withToast(upsertEncounter),

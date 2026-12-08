@@ -29,6 +29,7 @@ import {
   type ResolvableCreature,
 } from '../../lib/encounterGeneration';
 import { DIFFICULTIES } from '../../lib/encounterScaling';
+import { CONTENT_SPEC, SPELLCASTING_SPEC } from '../../lib/statblockCompletion';
 import type { EncounterSaveData } from '../../lib/encounters';
 import type { Encounter, MonsterStatblock, MonsterStatblockInsert } from '../../lib/database.types';
 import { Input, Textarea } from './Input';
@@ -215,7 +216,8 @@ Respond with a single JSON object using this EXACT structure (no markdown, no co
       "condition_immunities": "optional",
       "senses": "e.g. darkvision 60 ft., passive Perception 12",
       "languages": "optional",
-      "content": "Full actions, bonus actions, reactions, legendary actions, and special traits as plain text. Do NOT repeat AC/HP/speed/ability scores here.",
+      "content": ${JSON.stringify(CONTENT_SPEC)},
+      "spellcasting": ${JSON.stringify(SPELLCASTING_SPEC)},
       "tags": "comma-separated flavor tags",
       "dm_notes": "1-2 sentences of tactics for this creature"
     }

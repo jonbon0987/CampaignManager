@@ -38,6 +38,23 @@ describe('mergeMissing', () => {
     const generated: MonsterForm = { ...emptyMonsterForm(), creature_type: 'ooze' };
     expect(mergeMissing(current, generated).creature_type).toBe('dragon');
   });
+  it('fills only the sections that are empty, and spells only when there are none', () => {
+    const current: MonsterForm = { ...emptyMonsterForm(), content: '### Traits\nBrave. Mine.' };
+    const generated: MonsterForm = {
+      ...emptyMonsterForm(), content: '### Traits\nBrave. Theirs.\n\n### Actions\nClub. +4 to hit.',
+      spellcasting: { ability: 'int', save_dc: 12, attack: 4, slots: [], spells: [{ id: 'a', name: 'Light', level: 0, uses: null, used: 0 }] },
+    };
+    const merged = mergeMissing(current, generated);
+    expect(merged.content).toBe('### Traits\nBrave. Mine.\n\n### Actions\nClub. +4 to hit.');
+    expect(merged.spellcasting?.spells[0].name).toBe('Light');
+    const own = { ...current, spellcasting: { ...generated.spellcasting!, spells: [] , save_dc: 15 } };
+    expect(mergeMissing(own, generated).spellcasting?.save_dc).toBe(15);
+  });
+  it('leaves text written before sections alone', () => {
+    const current: MonsterForm = { ...emptyMonsterForm(), content: 'Bite. +3 to hit.' };
+    const generated: MonsterForm = { ...emptyMonsterForm(), content: '### Actions\nClaw. +5 to hit.' };
+    expect(mergeMissing(current, generated).content).toBe('Bite. +3 to hit.');
+  });
   it('ignores whitespace-only current values', () => {
     const current: MonsterForm = { ...emptyMonsterForm(), speed: '   ' };
     const generated: MonsterForm = { ...emptyMonsterForm(), speed: '40 ft.' };
@@ -63,14 +80,21 @@ describe('buildCompletionPrompt', () => {
     expect(p).toContain('- Creature type: monstrosity');
     expect(p).toContain('Respond with a single JSON object');
   });
-  it('requires the content/actions block when content is empty', () => {
+  it('requires actions when the sheet has none, asking for them in sections', () => {
     const p = buildCompletionPrompt({ ...emptyMonsterForm(), name: 'X' });
-    expect(p).toContain('"content" field is REQUIRED');
-    expect(p).toContain('Actions');
+    expect(p).toContain('has no Actions yet');
+    expect(p).toContain('### Bonus Actions');
+    expect(p).toContain('"spellcasting"');
+    const traitsOnly = buildCompletionPrompt({ ...emptyMonsterForm(), content: '### Traits\nBrave. Advantage.' });
+    expect(traitsOnly).toContain('has no Actions yet');
   });
-  it('does not demand content when it is already provided', () => {
-    const p = buildCompletionPrompt({ ...emptyMonsterForm(), content: 'Multiattack. The creature makes two attacks.' });
-    expect(p).not.toContain('"content" field is REQUIRED');
+  it('does not demand actions when they are written, or the text predates sections', () => {
+    expect(buildCompletionPrompt({ ...emptyMonsterForm(), content: '### Actions\nMultiattack. Two attacks.' })).not.toContain('has no Actions yet');
+    expect(buildCompletionPrompt({ ...emptyMonsterForm(), content: 'Multiattack. The creature makes two attacks.' })).not.toContain('has no Actions yet');
+  });
+  it('lists the spells already given', () => {
+    const p = buildCompletionPrompt({ ...emptyMonsterForm(), spellcasting: { ability: 'wis', save_dc: 13, attack: null, slots: [], spells: [{ id: 'a', name: 'Bless', level: 1, uses: 2, used: 0 }] } });
+    expect(p).toContain('- Spellcasting: Wisdom · spell save DC 13; Bless (1st level): 2/day');
   });
 });
 
@@ -87,5 +111,13 @@ describe('a stat sheet and its form', () => {
     } as MonsterStatblock;
     expect(statblockFieldsFromForm(formFromStatblock(sheet))).toEqual(statblockFieldsFromForm(formFromStatblock({ ...sheet })));
     expect(formFromStatblock(sheet)).toMatchObject({ name: 'Ghoul', armor_class: '12', dex: '15', con: '', senses: 'darkvision 60 ft.' });
+  });
+
+  it('keeps the spells, cleaned, and saves none as null', () => {
+    expect(statblockFieldsFromForm(emptyMonsterForm()).spellcasting).toBeNull();
+    const form = parsedToMonsterForm({ name: 'Acolyte', spellcasting: { ability: 'Wisdom', save_dc: 12, slots: { 1: 3 }, spells: [{ name: 'Sacred Flame', level: 0 }, { name: 'Bless', level: 1 }] } });
+    const fields = statblockFieldsFromForm(form);
+    expect(fields.spellcasting).toMatchObject({ ability: 'wis', save_dc: 12, slots: [{ level: 1, max: 3, used: 0 }] });
+    expect(formFromStatblock({ ...fields, id: 's', sort_order: 0 } as MonsterStatblock).spellcasting?.spells.map(x => x.name)).toEqual(['Sacred Flame', 'Bless']);
   });
 });

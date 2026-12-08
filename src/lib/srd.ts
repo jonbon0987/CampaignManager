@@ -5,6 +5,7 @@
 // src/data/srd/NOTICE.md) and loaded only when the library is first opened.
 
 import type { ItemInsert, MonsterStatblockInsert } from './database.types';
+import { spellcastingFromText } from './spellcasting';
 
 export type SrdEdition = '2014' | '2024';
 
@@ -111,9 +112,10 @@ export function baseType(type: string): string {
 export const monsterLine = (m: SrdMonster) =>
   `${m.size} ${m.type}${m.subtype ? ` (${m.subtype})` : ''}${m.alignment ? `, ${m.alignment}` : ''}`;
 
-/** The stat sheet a copied SRD monster becomes. */
+/** The stat sheet a copied SRD monster becomes; its spell lists become spells to tick off. */
 export function srdToStatblock(m: SrdMonster, edition: SrdEdition): Omit<MonsterStatblockInsert, 'campaign_id'> {
   const extra = m.vulnerabilities ? `Damage Vulnerabilities: ${m.vulnerabilities}\n\n` : '';
+  const { content: text, spellcasting } = spellcastingFromText(m.text);
   return {
     world_id: null,
     name: m.name,
@@ -132,7 +134,8 @@ export function srdToStatblock(m: SrdMonster, edition: SrdEdition): Omit<Monster
     condition_immunities: m.conditionImmunities ?? null,
     senses: m.senses || null,
     languages: m.languages || null,
-    content: `${monsterLine(m)}\n\n${extra}${m.text}`,
+    content: `${monsterLine(m)}\n\n${extra}${text}`,
+    spellcasting,
     dm_notes: null,
     tags: [SRD_SHORT[edition], m.size.toLowerCase(), m.subtype].filter(Boolean).join(', '),
     sort_order: 0,
