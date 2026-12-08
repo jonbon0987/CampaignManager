@@ -5,7 +5,7 @@ import { ItemsContext, type ItemsValue } from '../../context/items';
 import type { Item, ItemHolding } from '../../lib/database.types';
 
 const h = vi.hoisted(() => ({ campaign: { value: null as unknown }, open: vi.fn() }));
-vi.mock('../../context/CampaignContext', () => ({ useCampaign: () => h.campaign.value }));
+vi.mock('../../context/CampaignContext', () => ({ useCampaign: () => h.campaign.value, useCampaignMaybe: () => h.campaign.value }));
 vi.mock('../../context/NavigationContext', () => ({ useOpenRecord: () => h.open }));
 
 import { HoldingList } from './HoldingList';
@@ -125,10 +125,26 @@ describe('GiveItem', () => {
     const value = items();
     show(value, <GiveItem pcId="p1" label="Add" />);
     expect(screen.queryByRole('combobox', { name: 'Give to' })).toBeNull();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Item' }), { target: { value: 'Bag of Holding' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Item' }), { target: { value: 'Grandmother’s Locket' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(value.give).toHaveBeenCalledWith({ item_id: 'new', pc_id: 'p1', quantity: 1, session_id: null }));
-    expect(value.saveItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bag of Holding', rarity: null }));
+    expect(value.saveItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Grandmother’s Locket', rarity: null }));
+  });
+
+  it('fills a new item in from the SRD when it’s an SRD item or piece of equipment', async () => {
+    const value = items();
+    const { container } = show(value, <GiveItem pcId="p1" label="Add" />);
+    const box = screen.getByRole('combobox', { name: 'Item' });
+    fireEvent.focus(box);
+    await waitFor(() => expect(container.querySelector('option[value="Bag of Holding"]')?.getAttribute('label')).toBe('SRD · Wondrous item, uncommon'));
+    // The compendium's own items aren't offered twice.
+    expect(container.querySelectorAll('option[value="Potion of Healing"]')).toHaveLength(1);
+    fireEvent.change(box, { target: { value: ' longsword ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(value.give).toHaveBeenCalled());
+    expect(value.saveItem).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Longsword', item_type: 'weapon', value: '15 gp', description: expect.stringContaining('1d8 slashing'),
+    }));
   });
 
   it('gives the item on its own page to the party by default', async () => {

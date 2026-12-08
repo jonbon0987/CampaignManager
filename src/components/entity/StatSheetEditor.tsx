@@ -22,6 +22,8 @@ import { hasSectionText, parseSections, serializeSections, type SheetSections } 
 import { isEmptySpellcasting, withSpentFrom } from '../../lib/spellcasting';
 import { FieldIdContext } from '../ui/fieldContext';
 import { SpellsEditor } from '../statSheet/SpellsEditor';
+import { useSrdEdition } from '../../hooks/useSrdEdition';
+import { sheetEdition } from '../../lib/srd';
 import { useOptionalSections } from './useOptionalSections';
 import { AddSections } from './AddSections';
 import { Button } from '../ui/Button';
@@ -60,6 +62,9 @@ export function StatSheetEditor({ statblock, scope, save, remove, onDeleted, onV
 }) {
   const confirm = useConfirm();
   const [form, setForm] = useState<MonsterForm>(() => formFromStatblock(statblock));
+  // Spells are picked from the SRD the sheet came from, else the campaign's (or world's) rules.
+  const campaignEdition = useSrdEdition();
+  const srdEd = sheetEdition(statblock) ?? campaignEdition;
   // The abilities, a section at a time; the sheet's content is them put back together.
   const [sections, setSections] = useState<SheetSections>(() => parseSections(statblock.content));
   const sheet = useMemo(() => ({ ...form, content: serializeSections(sections) }), [form, sections]);
@@ -225,7 +230,7 @@ export function StatSheetEditor({ statblock, scope, save, remove, onDeleted, onV
       {optional.shown('spells') && (
         <div className="as-fl">
           <span className="as-ll">Spells & cantrips</span>
-          <SpellsEditor key={`spells-${fillNonce}`} idBase={`sb-spells-${statblock.id}`} value={form.spellcasting}
+          <SpellsEditor key={`spells-${fillNonce}`} idBase={`sb-spells-${statblock.id}`} value={form.spellcasting} edition={srdEd}
             onChange={next => setForm(f => ({ ...f, spellcasting: next }))} />
         </div>
       )}

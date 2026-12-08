@@ -1,4 +1,4 @@
-import type { Faction, Location, LoreEntry, NPC } from '../lib/database.types';
+import type { Faction, Location, LoreEntry, NPC, RulesEdition } from '../lib/database.types';
 import type { Month } from '../lib/calendar';
 
 export interface World {
@@ -128,6 +128,8 @@ export interface WorldCampaign {
   status: 'active' | 'paused' | 'completed';
   /** Archived campaigns leave the world's lists until restored. */
   archived: boolean;
+  /** Which rules it plays by; null reads as 2014. */
+  rulesEdition?: RulesEdition | null;
 }
 
 export type WorldTab = 'overview' | 'lore' | 'locations' | 'npcs' | 'combat' | 'timeline';

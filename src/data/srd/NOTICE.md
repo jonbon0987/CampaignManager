@@ -1,25 +1,27 @@
 # SRD library: sources and licences
 
 The files in this folder are built by `scripts/buildSrd.ts` and shown in the
-app's SRD library (monsters and magic items).
+app's SRD library (monsters, magic items, spells and equipment).
 
 ## System Reference Document
 
-`monsters-2014.json` and `items-2014.json` include material taken from the
+`monsters-2014.json`, `items-2014.json`, `spells-2014.json` and
+`equipment-2014.json` include material taken from the
 System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC and
 available at https://dnd.wizards.com/resources/systems-reference-document.
 The SRD 5.1 is licensed under the Creative Commons Attribution 4.0
 International License available at
 https://creativecommons.org/licenses/by/4.0/legalcode.
 
-`monsters-2024.json` and `items-2024.json` include material taken from the
+`monsters-2024.json`, `items-2024.json`, `spells-2024.json` and
+`equipment-2024.json` include material taken from the
 System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC and
 available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the
 Creative Commons Attribution 4.0 International License available at
 https://creativecommons.org/licenses/by/4.0/legalcode.
 
-The material has been changed: trimmed to the fields a stat sheet and an item
-hold, and reformatted as text.
+The material has been changed: trimmed to the fields a stat sheet, an item and
+a spell card hold, and reformatted as text.
 
 ## Compiled data
 

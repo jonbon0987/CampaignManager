@@ -19,7 +19,7 @@ import { markDraft } from '../../hooks/useDiscardBlankDraft';
 import { ListDetail, ListRow, EmptyDetail, Pill } from '../ui/ListDetail';
 import { StatSheetEditor } from '../entity/StatSheetEditor';
 import { SrdLibrary } from '../srd/SrdLibrary';
-import { srdToStatblock, type SrdEdition, type SrdMonster } from '../../lib/srd';
+import { sheetEdition, srdToStatblock, type SrdEdition, type SrdMonster } from '../../lib/srd';
 import type { MonsterStatblock } from '../../lib/database.types';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { abilityModLabel } from '../../lib/statblocks';
@@ -185,7 +185,7 @@ export function StatBlockBody({ m, onSpellcasting }: { m: MonsterStatblock; onSp
       {/* Traits, actions, bonus actions… each under its heading, then the spells */}
       {(m.content || m.spellcasting) && (
         <SheetAbilities content={m.content} source={m.name}
-          spells={m.spellcasting && <SheetSpells sc={m.spellcasting} source={m.name} onChange={onSpellcasting} />} />
+          spells={m.spellcasting && <SheetSpells sc={m.spellcasting} source={m.name} onChange={onSpellcasting} edition={sheetEdition(m)} />} />
       )}
 
       {/* DM Notes */}

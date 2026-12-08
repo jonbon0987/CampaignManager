@@ -5,7 +5,7 @@ import { ItemsContext, type ItemsValue } from '../../context/items';
 import type { Item, ItemHolding } from '../../lib/database.types';
 
 const h = vi.hoisted(() => ({ campaign: { value: null as unknown }, confirm: vi.fn() }));
-vi.mock('../../context/CampaignContext', () => ({ useCampaign: () => h.campaign.value }));
+vi.mock('../../context/CampaignContext', () => ({ useCampaign: () => h.campaign.value, useCampaignMaybe: () => h.campaign.value }));
 vi.mock('../../context/ConfirmContext', () => ({ useConfirm: () => h.confirm }));
 vi.mock('../ui/SlashField', () => ({
   SlashField: ({ value, onChange }: { value: string; onChange: (v: string) => void }) =>

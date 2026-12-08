@@ -15,7 +15,8 @@ import { EncounterDetail } from '../ui/EncounterDetail';
 import { RandomEncounterDetail } from '../ui/RandomEncounterDetail';
 import { GenerateWorldEncounterModal } from '../ui/GenerateEncounterModal';
 import { SrdLibrary } from '../srd/SrdLibrary';
-import { srdToStatblock, type SrdEdition, type SrdMonster } from '../../lib/srd';
+import { sheetNamed, srdToNpcSheet, srdToStatblock, type SrdEdition, type SrdMonster } from '../../lib/srd';
+import { useSrdEdition } from '../../hooks/useSrdEdition';
 import { GenerateWorldRandomTableModal } from '../ui/GenerateRandomTableModal';
 import { parseEntries, kindMeta } from '../../lib/randomEncounter';
 import { FormField } from '../FormField';
@@ -65,7 +66,7 @@ function SubtleTag({ children }: { children: ReactNode }) {
 // ═══════════════════════════════════════════
 
 export function WorldNPCsView() {
-  const { npcs, factions, selected, setSelected, createNPC, createFaction } = useWorld();
+  const { npcs, factions, selected, setSelected, createNPC, createFaction, upsertWorldNPC } = useWorld();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'npc' | 'faction'>('all');
 
@@ -74,6 +75,25 @@ export function WorldNPCsView() {
   // NPCs from sheet PDFs; an open editor remounts on what was just saved.
   const [sheetsOpen, setSheetsOpen] = useState(false);
   const [importStamp, setImportStamp] = useState(0);
+  // An NPC built on an SRD creature: named after it, with its own copy of the stat sheet.
+  const srdEdition = useSrdEdition();
+  const sheetImport = useWorldSheetImport();
+  const [srdOpen, setSrdOpen] = useState(false);
+  const npcFromSrd = async (m: SrdMonster, ed: SrdEdition) => {
+    const statblockId = await sheetImport.copySrd!(m, ed, m.name);
+    const id = await createNPC();
+    if (!id) throw new Error('Could not make the NPC.');
+    await upsertWorldNPC({ id, name: m.name, statblock_id: statblockId });
+    if (filter === 'faction') setFilter('all');
+    setSearch('');
+    setImportStamp(n => n + 1);
+    setSelected('npcs', id);
+  };
+  const npcOptions = [
+    { label: 'NPC', onClick: addCharacter },
+    { label: 'NPCs from sheet PDFs…', onClick: () => setSheetsOpen(true) },
+    { label: 'NPC from an SRD creature…', onClick: () => setSrdOpen(true) },
+  ];
 
   type ListItem = { id: string; name: string; kind: 'npc' | 'faction'; role?: string; type?: string; status?: string; era?: string; desc?: string; factions?: string[]; location?: string | null; tags?: string[]; tone?: string; portrait?: string | null };
 
@@ -105,10 +125,9 @@ export function WorldNPCsView() {
       onAdd={filter === 'faction' ? addFaction : addCharacter}
       addLabel={filter === 'faction' ? '+ Add faction' : filter === 'npc' ? '+ Add NPC' : '+ Add'}
       addOptions={filter === 'all' ? [
-        { label: 'NPC', onClick: addCharacter },
-        { label: 'NPCs from sheet PDFs…', onClick: () => setSheetsOpen(true) },
+        ...npcOptions,
         { label: 'Faction', onClick: addFaction },
-      ] : undefined}
+      ] : filter === 'npc' ? npcOptions : undefined}
       empty={npcs.length + factions.length === 0 ? {
         glyph: '❦', text: 'No NPCs or factions in canon yet. The people of this world live here, and any campaign can import them.',
         actionLabel: 'Add an NPC', onAction: () => void addCharacter(),
@@ -151,6 +170,9 @@ export function WorldNPCsView() {
         onImported={id => { setImportStamp(n => n + 1); if (id) { setFilter('all'); setSelected('npcs', id); } }}
       />
     )}
+    <SrdLibrary kind="monsters" open={srdOpen} onClose={() => setSrdOpen(false)} edition={srdEdition}
+      addLabel="Make an NPC" note={name => `A new canon NPC called ${name}, with a ${name} stat sheet of its own. Rename them and change the sheet as you like.`}
+      onAdd={npcFromSrd} />
     </>
   );
 }
@@ -158,6 +180,9 @@ export function WorldNPCsView() {
 /** Saving an imported NPC's stat sheet in the world: the ticked changes on top of what it has. */
 function useWorldSheetImport(): NPCSheetImport {
   const { worldStatblocks, upsertWorldStatblock } = useWorld();
+  const copySrd = useCallback(async (m: SrdMonster, edition: SrdEdition, npcName: string) =>
+    (await upsertWorldStatblock({ ...srdToNpcSheet(m, edition, npcName, worldStatblocks), sort_order: worldStatblocks.length })).id,
+  [worldStatblocks, upsertWorldStatblock]);
   const statblockById = useCallback((id: string) => worldStatblocks.find(m => m.id === id), [worldStatblocks]);
   const saveStatblock = useCallback(async (patch: StatSheetValues, existingId: string | null, npcName: string) => {
     const existing = existingId ? worldStatblocks.find(m => m.id === existingId) : undefined;
@@ -168,7 +193,7 @@ function useWorldSheetImport(): NPCSheetImport {
     });
     return saved.id;
   }, [worldStatblocks, upsertWorldStatblock]);
-  return useMemo(() => ({ statblockById, saveStatblock }), [statblockById, saveStatblock]);
+  return useMemo(() => ({ statblockById, saveStatblock, copySrd }), [statblockById, saveStatblock, copySrd]);
 }
 
 /** Canon NPCs from character sheets (or stat blocks): each updates the NPC it matches, or makes a new one. */
@@ -592,18 +617,19 @@ Respond with a JSON object using this exact structure (no markdown, just raw JSO
     if (id) setSelected('combat', id);
   };
 
-  // A world has no rules setting, so the library starts on 2014 and the DM can switch.
+  // A world has no rules setting: the library starts on the edition most of its campaigns play by.
+  const srdEdition = useSrdEdition();
   const addSheetFromSrd = async (m: SrdMonster, edition: SrdEdition) => {
     const sb = await upsertWorldStatblock({ ...srdToStatblock(m, edition), sort_order: worldStatblocks.length });
     setSearch('');
     setSelected('combat', sb.id);
   };
-  const haveSheet = (name: string) => worldStatblocks.some(s => s.name.trim().toLowerCase() === name.toLowerCase())
+  const haveSheet = (name: string) => sheetNamed(worldStatblocks, name)
     ? `The world already has a stat sheet called ${name}; this adds another.` : null;
 
-  // For an encounter: the world's sheet of that name if it has one, or a new copy to run it from.
+  // For an encounter or a random table: the world's sheet of that name if it has one, or a new copy to run it from.
   const sheetFromSrd = async (m: SrdMonster, edition: SrdEdition) =>
-    worldStatblocks.find(s => s.name.trim().toLowerCase() === m.name.toLowerCase())
+    sheetNamed(worldStatblocks, m.name)
     ?? upsertWorldStatblock({ ...srdToStatblock(m, edition), sort_order: worldStatblocks.length });
 
   const handleAddEncounter = async () => {
@@ -689,6 +715,7 @@ Respond with a JSON object using this exact structure (no markdown, just raw JSO
           upsertEncounter={upsertWorldEncounter}
           enableMentions={false}
           sheetFromSrd={sheetFromSrd}
+          edition={srdEdition}
         />
       )
       : sel.kind === 'random' && selRawRandomTable
@@ -701,6 +728,7 @@ Respond with a JSON object using this exact structure (no markdown, just raw JSO
             upsertTable={upsertWorldRandomEncounterTable}
             statblocks={worldStatblocks}
             onViewStatblock={sb => openStatBlock(sb.id)}
+            sheetFromSrd={sheetFromSrd}
           />
         )
       : selRawStatblock
@@ -770,7 +798,7 @@ Respond with a JSON object using this exact structure (no markdown, just raw JSO
 
       {/* ── Generate full encounter (AI) ── */}
       <SrdLibrary kind="monsters" open={srdOpen} onClose={() => setSrdOpen(false)}
-        edition="2014" addLabel="Add to stat sheets" note={haveSheet} onAdd={addSheetFromSrd} />
+        edition={srdEdition} addLabel="Add to stat sheets" note={haveSheet} onAdd={addSheetFromSrd} />
 
       <GenerateWorldEncounterModal
         isOpen={genEncOpen}

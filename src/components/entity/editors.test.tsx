@@ -60,6 +60,25 @@ describe('NPCEditor', () => {
     expect(screen.queryByLabelText('Toward the party')).toBeNull();
   });
 
+  it('makes an SRD creature the NPC’s own stat sheet', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const copySrd = vi.fn().mockResolvedValue('sb-new');
+    const sheets = [{ id: 'sb-old', name: 'Thug' }, { id: 'sb-new', name: 'Brenna' }];
+    render(<NPCEditor npc={npc({ statblock_id: 'sb-old' })} scope="campaign" factions={[]} locations={[]} statblocks={sheets} save={save} remove={vi.fn()}
+      sheetImport={{ statblockById: () => undefined, saveStatblock: vi.fn(), copySrd }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'From the SRD…' }));
+    fireEvent.change(await screen.findByLabelText('Search creatures'), { target: { value: 'bandit captain' } });
+    expect(await screen.findByText(/Copies Bandit Captain in as Brenna’s stat sheet, in place of Thug/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use for this NPC' }));
+    await waitFor(() => expect(copySrd).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bandit Captain' }), expect.any(String), 'Brenna'));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ statblock_id: 'sb-new' })), { timeout: 2000 });
+  });
+
+  it('offers no SRD sheet where there’s no way to save one', () => {
+    render(<NPCEditor npc={npc({ statblock_id: 'sb-old' })} scope="world" factions={[]} locations={[]} statblocks={[]} save={vi.fn()} remove={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'From the SRD…' })).toBeNull();
+  });
+
   it('says which campaigns use a canon NPC', () => {
     const onOpenCampaign = vi.fn();
     render(<NPCEditor npc={npc()} scope="world" factions={[]} locations={[]} statblocks={[]} save={vi.fn()} remove={vi.fn()}

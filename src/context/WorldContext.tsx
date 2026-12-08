@@ -67,6 +67,7 @@ function dbToWorldCampaign(c: CampaignWithCount | Campaign): WorldCampaign {
     lastPlayed: c.last_played ?? '',
     status: c.status ?? 'active',
     archived: !!c.archived_at,
+    rulesEdition: c.rules_edition ?? null,
   };
 }
 
@@ -994,4 +995,9 @@ export function useWorld() {
   const ctx = useContext(WorldContext);
   if (!ctx) throw new Error('useWorld must be used within WorldProvider');
   return ctx;
+}
+
+/** The world, or null outside its provider (tests). */
+export function useWorldMaybe() {
+  return useContext(WorldContext);
 }

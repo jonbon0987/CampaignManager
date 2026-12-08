@@ -55,6 +55,24 @@ describe('a stat sheet as read at the table', () => {
     expect(rested.slots[0].used).toBe(0);
   });
 
+  it('opens what an SRD spell does, and leaves names the SRD hasn’t as text', async () => {
+    render(<StatBlockBody m={sheet({ spellcasting: mage({ spells: [...mage().spells, { id: 'e', name: 'Hex Bolt', level: 1, uses: null, used: 0 }] }) })} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fireball' }));
+    const card = screen.getByRole('article', { name: 'Fireball' });
+    expect(within(card).getByText('3rd-level evocation · SRD 5.1')).toBeTruthy();
+    expect(within(card).getByText('150 feet')).toBeTruthy();
+    expect(within(card).getByText('At higher levels.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hex Bolt' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close Fireball' }));
+    expect(screen.queryByRole('article', { name: 'Fireball' })).toBeNull();
+  });
+
+  it('reads spells from the SRD the sheet was copied from', async () => {
+    render(<StatBlockBody m={sheet({ tags: 'SRD 5.2.1' })} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fly' }));
+    expect(within(screen.getByRole('article', { name: 'Fly' })).getByText(/SRD 5\.2\.1/)).toBeTruthy();
+  });
+
   it('offers a long rest only once something is spent', () => {
     render(<StatBlockBody m={sheet({ spellcasting: mage({ slots: [{ level: 1, max: 2, used: 0 }] }) })} onSpellcasting={vi.fn()} />);
     expect(screen.queryByRole('button', { name: '↺ Long rest' })).toBeNull();

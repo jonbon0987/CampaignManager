@@ -994,3 +994,8 @@ export function useCampaign() {
   if (!context) throw new Error('useCampaign must be used within CampaignProvider');
   return context;
 }
+
+/** The campaign, or null in the world (and in tests that render without one). */
+export function useCampaignMaybe(): CampaignContextType | null {
+  return useContext(CampaignContext);
+}

@@ -38,6 +38,11 @@
 .sb-spell-one { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; white-space: nowrap; }
 .sb-spell-level { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); }
 .sb-spell-none { color: var(--ink-3); font-style: italic; }
+.sb-spell-link { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+.sb-spell-link:hover, .sb-spell-link.is-open { color: var(--gold); text-decoration-color: var(--gold); }
+.sb-spell-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+.sb-spell-card { position: relative; margin-top: 12px; }
+.sb-spell-card-close { position: absolute; top: 8px; right: 8px; z-index: 1; }
 
 /* A use or slot to tick off. Filled once spent. */
 .sb-pips { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }

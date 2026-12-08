@@ -20,6 +20,7 @@ import {
   defaultRandomEntry,
 } from '../../lib/randomEncounter';
 import type { RandomEncounterTable, Encounter } from '../../lib/database.types';
+import { useCampaignSrdSheet } from '../../hooks/useCampaignSrdSheet';
 
 // Campaign-level random tables — master/detail. Tables come in five kinds
 // (Encounter / Treasure / Magic Item / Wild Magic / Custom); each is a weighted
@@ -58,6 +59,9 @@ export default function RandomEncounters({ onImportFromWorld, openId, onOpenCons
       ? Math.max(1, Math.round(leveledPCs.reduce((s, p) => s + (p.level as number), 0) / leveledPCs.length))
       : 5,
   };
+
+  // An SRD creature on a row runs from the campaign's sheet of that name, or a new copy.
+  const sheetFromSrd = useCampaignSrdSheet();
 
   const campaignUpsert = useCallback(
     (data: RandomEncounterSaveData): Promise<RandomEncounterTable> =>
@@ -157,6 +161,7 @@ export default function RandomEncounters({ onImportFromWorld, openId, onOpenCons
               onViewStatblock={sb => openStatBlock(sb.id)}
               onSaveEncounter={saveEncounter}
               onRunEncounter={runEncounter}
+              sheetFromSrd={sheetFromSrd}
             />
           </div>
         ) : (

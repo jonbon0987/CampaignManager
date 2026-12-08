@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { Encounter } from '../lib/database.types';
+import type { Encounter, MonsterStatblock } from '../lib/database.types';
 
 const h = vi.hoisted(() => ({ confirm: vi.fn(), openStatBlock: vi.fn(), closeStatBlock: vi.fn() }));
 vi.mock('../context/StatBlockPanelContext', () => ({
@@ -63,6 +63,21 @@ describe('InitiativeTracker', () => {
     const chip = screen.getByRole('button', { name: 'Clear prone' });
     fireEvent.click(chip);
     expect(screen.queryByRole('button', { name: 'Clear prone' })).toBeNull();
+  });
+
+  it('brings a creature in from its stat sheet when its name is typed, and anyone else as typed', () => {
+    const wolf = { id: 'w1', name: 'Wolf', hit_points: 11, armor_class: 13, dex: 15 } as unknown as MonsterStatblock;
+    render(<InitiativeTracker encounter={encounter} statblocks={[wolf]} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Combatant' }));
+    const name = screen.getByLabelText('Combatant name');
+    fireEvent.change(name, { target: { value: ' wolf ' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: "Set Wolf's current HP" }).textContent).toBe('11');
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Combatant' }));
+    fireEvent.change(screen.getByLabelText('Combatant name'), { target: { value: 'Bandit' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText('Bandit')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ SRD' })).toBeTruthy();
   });
 
   it('closes without asking before the fight starts', () => {

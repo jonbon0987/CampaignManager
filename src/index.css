@@ -2081,6 +2081,17 @@ button.cm-tree-caret.is-btn:hover { color: var(--ink); }
 .srd-credit a { color: var(--ink-2); text-decoration: underline; }
 .srd-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .srd-error { font-size: var(--fs-sm); color: var(--red); }
+.srd-added { font-size: var(--fs-sm); color: var(--success); }
+.srd-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 16px; }
+.srd-facts > div { display: flex; flex-direction: column; gap: 1px; }
+.srd-facts dt { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.srd-facts dd { margin: 0; font-size: var(--fs-sm); color: var(--ink); }
+.srd-higher { font-size: var(--fs-md); color: var(--ink-2); }
+.srd-higher-label { font-weight: 600; font-style: italic; color: var(--ink); }
+.srd-classes { margin: 0; font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .08em; color: var(--ink-3); }
+.srd-spell.is-inline { gap: 8px; padding: 12px 14px; background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--radius); }
+.srd-spell.is-inline .srd-name { font-size: var(--fs-lg); }
+.srd-from { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 640px) {
   .srd-split { grid-template-columns: 1fr; height: auto; }
   .srd-list { max-height: 38vh; border-right: none; border-bottom: 1px solid var(--rule-soft); padding: 0 0 8px; }
@@ -2731,6 +2742,7 @@ button.cm-tree-caret.is-btn:hover { color: var(--ink); }
   border-radius: var(--radius); font-family: var(--serif); font-size: var(--fs-md); color: var(--ink-2);
   text-align: left; width: 100%;
 }
+.md-pop-item.md-pop-more { color: var(--gold); border-top: 1px solid var(--rule-soft); }
 .md-pop-item:hover { background: var(--highlight); color: var(--ink); }
 .md-pop-item-meta { margin-left: auto; font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); }
 .md-pop-empty { padding: 10px; color: var(--ink-3); font-style: italic; font-size: var(--fs-sm); }

@@ -1,8 +1,12 @@
 // The stat-sheet editor's spells and cantrips: how the creature casts, its
 // spell slots by level, and each spell with its level and how many times it
-// can be cast. Ticking uses off happens where the sheet is read (the rail).
+// can be cast. Spells can be typed or picked from the SRD. Ticking uses off
+// happens where the sheet is read (the rail).
 
+import { useState } from 'react';
 import { Button } from '../ui/Button';
+import { SrdLibrary } from '../srd/SrdLibrary';
+import { srdToSheetSpell, type SrdEdition, type SrdSpell } from '../../lib/srd';
 import { IconButton } from '../ui/IconButton';
 import { Input, Select } from '../ui/Input';
 import {
@@ -18,13 +22,16 @@ const num = (v: string, min: number, max: number): number | null => {
   return Number.isNaN(n) ? null : Math.min(max, Math.max(min, n));
 };
 
-export function SpellsEditor({ value, onChange, idBase }: {
+export function SpellsEditor({ value, onChange, idBase, edition }: {
   value: Spellcasting | null;
   onChange: (next: Spellcasting) => void;
   /** Makes the labels' ids unique on the page. */
   idBase: string;
+  /** The SRD its spell picker opens on. */
+  edition: SrdEdition;
 }) {
   const sc = value ?? emptySpellcasting();
+  const [srdOpen, setSrdOpen] = useState(false);
   const set = (patch: Partial<Spellcasting>) => onChange({ ...sc, ...patch });
   const slotMax = (level: number) => sc.slots.find(s => s.level === level)?.max ?? 0;
 
@@ -47,6 +54,10 @@ export function SpellsEditor({ value, onChange, idBase }: {
     set({ spells: [...sc.spells, { id: newSpellId(), name: '', level: last?.level ?? 0, uses: null, used: 0 }] });
   };
   const removeSpell = (id: string) => set({ spells: sc.spells.filter(s => s.id !== id) });
+  const has = (name: string) => sc.spells.some(s => s.name.trim().toLowerCase() === name.toLowerCase());
+  // An SRD spell joins at its level: cast from that level's slots, or at will until it's given uses.
+  const addFromSrd = (s: SrdSpell) => { if (!has(s.name)) set({ spells: [...sc.spells, srdToSheetSpell(s)] }); };
+
 
   const usesHint = (s: SheetSpell) =>
     s.level === 0 ? 'At will' : s.level != null && slotMax(s.level) ? 'Slot' : 'At will';
@@ -114,10 +125,13 @@ export function SpellsEditor({ value, onChange, idBase }: {
             <IconButton title="Remove spell" aria-label={`Remove ${s.name || `spell ${i + 1}`}`} onClick={() => removeSpell(s.id)}>✕</IconButton>
           </div>
         ))}
-        <div>
+        <div className="srd-from">
           <Button size="xs" variant="secondary" onClick={addSpell}>+ Add spell</Button>
+          <Button size="xs" variant="ghost" onClick={() => setSrdOpen(true)}>+ From the SRD…</Button>
         </div>
       </div>
+      <SrdLibrary kind="spells" open={srdOpen} onClose={() => setSrdOpen(false)} edition={edition} keepOpen
+        addLabel="Add to sheet" added={has} onAdd={addFromSrd} />
     </div>
   );
 }

@@ -1,11 +1,15 @@
 // Gives an item: from the item's page (to someone), a PC's inventory (any item)
 // or a session's loot (any item, to someone). Typing a name the compendium
-// doesn't have makes that item, to fill in later on the Items page.
+// doesn't have makes that item: filled in from the SRD when it's an SRD magic
+// item or piece of equipment, or blank to fill in later on the Items page.
 
 import { useId, useState, type FormEvent } from 'react';
 import { useCampaign } from '../../context/CampaignContext';
 import { useItems } from '../../context/items';
 import { blankItem } from '../../lib/items';
+import { findSrdItem, srdToItem } from '../../lib/srd';
+import { useSrdEdition } from '../../hooks/useSrdEdition';
+import { useSrdItems } from '../../hooks/useSrdItems';
 import { limitFor, maxFor } from '../../lib/fieldLimits';
 import { Button } from '../ui/Button';
 import { Input, Select } from '../ui/Input';
@@ -29,7 +33,11 @@ export function GiveItem({ itemId, pcId, sessionId, label }: {
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // The SRD's names join the suggestions once the name box is first used.
+  const [wantSrd, setWantSrd] = useState(false);
+  const srd = useSrdItems(useSrdEdition(), wantSrd && !itemId);
   if (!ctx) return null;
+  const own = new Set(ctx.items.map(i => i.name.trim().toLowerCase()));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,7 +47,8 @@ export function GiveItem({ itemId, pcId, sessionId, label }: {
     setError('');
     try {
       const existing = ctx.items.find(i => i.name.trim().toLowerCase() === typed.toLowerCase());
-      const id = itemId ?? existing?.id ?? (await ctx.saveItem(blankItem(typed))).id;
+      const fromSrd = !itemId && !existing && srd ? findSrdItem(srd, typed) : null;
+      const id = itemId ?? existing?.id ?? (await ctx.saveItem(fromSrd ? srdToItem(fromSrd) : blankItem(typed))).id;
       await ctx.give({ item_id: id, pc_id: pcId !== undefined ? pcId : (to || null), quantity: qty, session_id: sessionId ?? null });
       setName('');
       setQty(1);
@@ -55,9 +64,11 @@ export function GiveItem({ itemId, pcId, sessionId, label }: {
       {!itemId && (
         <>
           <Input look="inline" className="inv-give-name" list={listId} value={name} onChange={e => setName(e.target.value)}
-            placeholder="An item, or a new one’s name…" aria-label="Item" maxLength={limitFor('items', 'name')} />
+            onFocus={() => setWantSrd(true)}
+            placeholder="An item, an SRD item, or a new one’s name…" aria-label="Item" maxLength={limitFor('items', 'name')} />
           <datalist id={listId}>
             {ctx.items.filter(i => i.name.trim()).map(i => <option key={i.id} value={i.name} />)}
+            {srd?.filter(i => !own.has(i.name.toLowerCase())).map(i => <option key={`srd-${i.line}-${i.id}`} value={i.name} label={`SRD · ${i.line}`} />)}
           </datalist>
         </>
       )}

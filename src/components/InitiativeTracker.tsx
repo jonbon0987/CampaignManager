@@ -2,9 +2,11 @@ import { useState } from 'react';
 import type { Encounter, MonsterStatblock } from '../lib/database.types';
 import type { Spellcasting } from '../lib/spellcasting';
 import {
-  combatantsFromEncounter, combatantsFromParty, newCombatant,
+  combatantFromSheet, combatantsFromEncounter, combatantsFromParty, newCombatant,
   type Combatant, type Condition, type Fight, type PartyMember,
 } from '../lib/combat';
+import { sheetNamed } from '../lib/srd';
+import { SrdCreaturePicker } from './srd/SrdCreaturePicker';
 import { useFight, type FightControls } from '../hooks/useFight';
 import { useStatBlockPanel } from '../context/StatBlockPanelContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -49,9 +51,15 @@ export function InitiativeTracker({ encounter, statblocks, party = [], onClose, 
   const { started, order: sorted, historyLen, undo } = f;
   const statblockFor = (c: Combatant) => (c.statblockId ? statblocks.find(s => s.id === c.statblockId) ?? null : null);
 
+  // A stat sheet's name brings in the creature with its HP, AC and sheet; any other name joins as typed.
+  const [srdOpen, setSrdOpen] = useState(false);
+  const addSheet = (sb: MonsterStatblock) => f.add([combatantFromSheet(sb, fight.combatants.map(c => c.name))]);
   const addNewCombatant = () => {
-    if (!newCombatantName.trim()) return;
-    f.add([newCombatant(newCombatantName.trim())]);
+    const typed = newCombatantName.trim();
+    if (!typed) return;
+    const sheet = sheetNamed(statblocks, typed);
+    if (sheet) addSheet(sheet);
+    else f.add([newCombatant(typed)]);
     setNewCombatantName('');
     setAddingCombatant(false);
   };
@@ -134,22 +142,30 @@ export function InitiativeTracker({ encounter, statblocks, party = [], onClose, 
                   className="itk-add-input"
                   value={newCombatantName}
                   onChange={e => setNewCombatantName(e.target.value)}
-                  placeholder="Combatant name…"
+                  placeholder="Combatant or stat sheet name…"
                   aria-label="Combatant name"
+                  list="itk-sheets"
                   autoFocus
                   onKeyDown={e => {
                     if (e.key === 'Enter') addNewCombatant();
                     if (e.key === 'Escape') setAddingCombatant(false);
                   }}
                 />
+                <datalist id="itk-sheets">
+                  {statblocks.filter(m => m.name.trim()).map(m => <option key={m.id} value={m.name} />)}
+                </datalist>
                 <Button variant="primary" size="sm" onClick={addNewCombatant}>Add</Button>
                 <Button variant="secondary" size="sm" onClick={() => setAddingCombatant(false)}>Cancel</Button>
               </div>
             ) : (
-              <Button variant="secondary" size="sm" className="w-full border-dashed" onClick={() => setAddingCombatant(true)}>
-                + Add Combatant
-              </Button>
+              <div className="itk-add-row">
+                <Button variant="secondary" size="sm" className="w-full border-dashed" onClick={() => setAddingCombatant(true)}>
+                  + Add Combatant
+                </Button>
+                <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setSrdOpen(true)} title="Add a creature from the SRD">+ SRD</Button>
+              </div>
             )}
+            <SrdCreaturePicker open={srdOpen} onClose={() => setSrdOpen(false)} addLabel="Add to the fight" onPicked={addSheet} />
           </div>
         </div>
       </div>

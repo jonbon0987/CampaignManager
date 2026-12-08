@@ -3,9 +3,17 @@
 // spells with uses of their own ("2/day each"). A box for each slot and use
 // ticks off when it's spent; Long rest brings them all back. Without
 // `onChange` (the SRD library's preview) the boxes only show.
+//
+// A spell the SRD has is a link: it opens what the spell does under the list.
 
+import { Fragment, useState } from 'react';
 import { Button } from '../ui/Button';
+import { IconButton } from '../ui/IconButton';
 import { RollableText } from '../ui/RollableText';
+import { SpellCard } from '../srd/SpellCard';
+import { useSrdEdition } from '../../hooks/useSrdEdition';
+import { useSrdSpells } from '../../hooks/useSrdSpells';
+import { findSrdSpell, type SrdEdition, type SrdSpell } from '../../lib/srd';
 import {
   anySpent, castingLine, levelLabel, ordinal, restoreAll, spellGroups, spendSlot, spendSpell,
   type SheetSpell, type Spellcasting,
@@ -30,7 +38,19 @@ export function UsePips({ total, used, label, onSet }: { total: number; used: nu
   );
 }
 
-const names = (list: SheetSpell[]) => list.map(s => s.name).join(', ');
+/** A spell's name: a link to what it does when the SRD has it. */
+function SpellName({ spell, srd, openId, onOpen }: { spell: SheetSpell; srd: SrdSpell[] | null; openId: string | null; onOpen: (s: SrdSpell | null) => void }) {
+  const found = srd ? findSrdSpell(srd, spell.name) : null;
+  if (!found) return <>{spell.name}</>;
+  const open = openId === found.id;
+  return (
+    // eslint-disable-next-line no-restricted-syntax -- a spell's name in a line of them, opening what it does
+    <button type="button" className={`sb-spell-link${open ? ' is-open' : ''}`} aria-expanded={open}
+      title={open ? 'Hide what it does' : `What ${found.name} does`} onClick={() => onOpen(open ? null : found)}>
+      {spell.name}
+    </button>
+  );
+}
 
 // A row's label, its slot boxes and its spells line up in columns with the other rows'.
 function Row({ label, pips, children }: { label: string; pips?: React.ReactNode; children: React.ReactNode }) {
@@ -43,9 +63,22 @@ function Row({ label, pips, children }: { label: string; pips?: React.ReactNode;
   );
 }
 
-export function SheetSpells({ sc, source, onChange }: { sc: Spellcasting; source: string; onChange?: (next: Spellcasting) => void }) {
+export function SheetSpells({ sc, source, onChange, edition }: {
+  sc: Spellcasting;
+  source: string;
+  onChange?: (next: Spellcasting) => void;
+  /** The SRD the sheet was copied from; otherwise the campaign's rules. */
+  edition?: SrdEdition | null;
+}) {
   const g = spellGroups(sc);
   const line = castingLine(sc);
+  const fallback = useSrdEdition();
+  const ed = edition ?? fallback;
+  const srd = useSrdSpells(ed, sc.spells.length > 0);
+  const [open, setOpen] = useState<SrdSpell | null>(null);
+  const names = (list: SheetSpell[]) => list.map((s, i) => (
+    <Fragment key={s.id}>{i > 0 && ', '}<SpellName spell={s} srd={srd} openId={open?.id ?? null} onOpen={setOpen} /></Fragment>
+  ));
   // The spells with their own uses, by how many: "3/day each", "1/day each".
   const byUses = new Map<number, SheetSpell[]>();
   for (const s of g.limited) byUses.set(s.uses!, [...(byUses.get(s.uses!) ?? []), s]);
@@ -72,7 +105,7 @@ export function SheetSpells({ sc, source, onChange }: { sc: Spellcasting; source
           <Row key={uses} label={`${uses}/day${spells.length > 1 ? ' each' : ''}`}>
             {spells.map(s => (
               <span key={s.id} className="sb-spell-one">
-                {s.name}
+                <SpellName spell={s} srd={srd} openId={open?.id ?? null} onOpen={setOpen} />
                 {s.level ? <span className="sb-spell-level">{levelLabel(s.level)}</span> : null}
                 <UsePips total={s.uses!} used={s.used} label={s.name} onSet={onChange && (n => onChange(spendSpell(sc, s.id, n)))} />
               </span>
@@ -81,6 +114,12 @@ export function SheetSpells({ sc, source, onChange }: { sc: Spellcasting; source
         ))}
         {nothing && <p className="sb-spell-none sb-spell-all" style={{ margin: 0 }}>No spells listed yet.</p>}
       </div>
+      {open && (
+        <div className="sb-spell-card">
+          <IconButton className="sb-spell-card-close" title="Close" aria-label={`Close ${open.name}`} onClick={() => setOpen(null)}>✕</IconButton>
+          <SpellCard spell={open} edition={ed} heading="h4" />
+        </div>
+      )}
     </SheetSection>
   );
 }

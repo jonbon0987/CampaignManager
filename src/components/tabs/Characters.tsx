@@ -23,6 +23,9 @@ import { patchFrom, type SheetValues } from '../../lib/characterSheet';
 import { mergedStatblock, NPC_GROUP, STATBLOCK_GROUP, type NpcSheet, type NpcSheetValues, type StatSheetValues } from '../../lib/npcSheet';
 import { NO_NPC_DETAILS } from '../../lib/npcDetails';
 import type { NPC, Faction, PlayerCharacter } from '../../lib/database.types';
+import { SrdLibrary } from '../srd/SrdLibrary';
+import { useSrdEdition } from '../../hooks/useSrdEdition';
+import { srdToNpcSheet, type SrdEdition, type SrdMonster } from '../../lib/srd';
 
 type CastKind = 'pc' | 'npc' | 'faction';
 type FilterType = 'all' | CastKind;
@@ -158,6 +161,23 @@ function CastList({ onImportFromWorld, openId, onOpenConsumed }: { onImportFromW
     setSelectedId(result.id);
   };
 
+  // An NPC built on an SRD creature: named after it, with its own copy of the stat sheet.
+  const srdEdition = useSrdEdition();
+  const sheetImport = useCampaignSheetImport();
+  const [srdOpen, setSrdOpen] = useState(false);
+  const npcFromSrd = async (m: SrdMonster, ed: SrdEdition) => {
+    const statblockId = await sheetImport.copySrd!(m, ed, m.name);
+    const npc = await upsertNPC({ name: m.name, status: 'active', met_by_pcs: false, faction_ids: [], statblock_id: statblockId });
+    if (filter !== 'all' && filter !== 'npc') setFilter('all');
+    setSearch('');
+    setSelectedId(npc.id);
+  };
+  const npcOptions = [
+    { label: 'NPC', onClick: addNPC },
+    { label: 'NPCs from sheet PDFs…', onClick: () => setSheetsOpen('npc') },
+    { label: 'NPC from an SRD creature…', onClick: () => setSrdOpen(true) },
+  ];
+
   const handleAdd = async () => {
     if (filter === 'faction') await addFaction();
     else if (filter === 'pc') await addPC();
@@ -176,10 +196,9 @@ function CastList({ onImportFromWorld, openId, onOpenConsumed }: { onImportFromW
       addOptions={filter === 'all' ? [
         { label: 'PC', onClick: addPC },
         { label: 'PCs from sheet PDFs…', onClick: () => setSheetsOpen('pc') },
-        { label: 'NPC', onClick: addNPC },
-        { label: 'NPCs from sheet PDFs…', onClick: () => setSheetsOpen('npc') },
+        ...npcOptions,
         { label: 'Faction', onClick: addFaction },
-      ] : undefined}
+      ] : filter === 'npc' ? npcOptions : undefined}
       onImport={onImportFromWorld && (filter === 'all' || filter === 'npc') ? onImportFromWorld : undefined}
       importLabel="⊕ Import NPC"
       empty={pcs.length + npcs.length + factions.length === 0 ? {
@@ -250,6 +269,9 @@ function CastList({ onImportFromWorld, openId, onOpenConsumed }: { onImportFromW
       // An open editor holds its own copy of the PC; remount it on what was just saved.
       onImported={id => { setImportStamp(n => n + 1); if (id) { setFilter('all'); setSelectedId(id); } }}
     />
+    <SrdLibrary kind="monsters" open={srdOpen} onClose={() => setSrdOpen(false)} edition={srdEdition}
+      addLabel="Make an NPC" note={name => `A new NPC called ${name}, with a ${name} stat sheet of its own. Rename them and change the sheet as you like.`}
+      onAdd={npcFromSrd} />
     </>
   );
 }
@@ -309,6 +331,9 @@ function CastSheetImport({ kind, onClose, onImported }: { kind: 'pc' | 'npc' | n
 /** Saving an imported NPC's stat sheet in this campaign: the ticked changes on top of what it has. */
 function useCampaignSheetImport(): NPCSheetImport {
   const { monsterStatblocks, upsertMonsterStatblock } = useCampaign();
+  const copySrd = useCallback(async (m: SrdMonster, edition: SrdEdition, npcName: string) =>
+    (await upsertMonsterStatblock({ ...srdToNpcSheet(m, edition, npcName, monsterStatblocks), sort_order: monsterStatblocks.length })).id,
+  [monsterStatblocks, upsertMonsterStatblock]);
   const statblockById = useCallback((id: string) => monsterStatblocks.find(m => m.id === id), [monsterStatblocks]);
   const saveStatblock = useCallback(async (patch: StatSheetValues, existingId: string | null, npcName: string) => {
     const existing = existingId ? monsterStatblocks.find(m => m.id === existingId) : undefined;
@@ -320,7 +345,7 @@ function useCampaignSheetImport(): NPCSheetImport {
     });
     return saved.id;
   }, [monsterStatblocks, upsertMonsterStatblock]);
-  return useMemo(() => ({ statblockById, saveStatblock }), [statblockById, saveStatblock]);
+  return useMemo(() => ({ statblockById, saveStatblock, copySrd }), [statblockById, saveStatblock, copySrd]);
 }
 
 /* ── Cast Detail Panel ── */
