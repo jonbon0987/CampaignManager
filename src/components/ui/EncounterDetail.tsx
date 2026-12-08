@@ -156,7 +156,7 @@ export function EncounterDetail({
   monsterStatblocks: MonsterStatblock[];
   /** The campaign's active PCs. Without them (the world) the party is typed in. */
   party?: PartyLevel[];
-  /** The campaign's rules; the world rates by 2014. */
+  /** The campaign's rules; in the world, the edition most of its campaigns play by. */
   edition?: Edition;
   onDelete: () => void;
   onRun?: () => void;

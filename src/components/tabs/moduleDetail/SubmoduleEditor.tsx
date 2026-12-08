@@ -17,6 +17,7 @@ import { limitFor } from '../../../lib/fieldLimits';
 import { wouldCreateSubmoduleCycle } from '../../../lib/moduleUtils';
 import type { Module, Submodule, Scene, MonsterStatblock, Encounter } from '../../../lib/database.types';
 import { TypeTag, InlinePicker } from './pickers';
+import { SrdCreaturePicker } from '../../srd/SrdCreaturePicker';
 import { getModuleTypeInfo } from '../../../lib/theme';
 import { parseLinkedIds, SUBMODULE_TYPES } from '../../../lib/moduleStructure';
 import { difficultyColor } from '../../../lib/theme';
@@ -102,6 +103,7 @@ export function SubmoduleEditor({ submodule, module, siblings, onDeleted, onOpen
   const monsterIds = parseLinkedIds(submodule.linked_monster_ids);
   const linkedMonsters = monsterIds.map(id => monsterStatblocks.find(m => m.id === id)).filter((m): m is MonsterStatblock => !!m);
   const linkCreature = (id: string) => upsertSubmodule({ ...subRef.current, linked_monster_ids: JSON.stringify([...monsterIds, id]) });
+  const [srdOpen, setSrdOpen] = useState(false);
   const unlinkCreature = (id: string) => upsertSubmodule({ ...subRef.current, linked_monster_ids: JSON.stringify(monsterIds.filter(x => x !== id)) });
 
   /* linked encounters */
@@ -198,7 +200,9 @@ export function SubmoduleEditor({ submodule, module, siblings, onDeleted, onOpen
                 id: m.id, label: m.name, meta: m.challenge_rating ? `CR ${m.challenge_rating}` : undefined,
                 glyph: '☠', color: getModuleTypeInfo(m.creature_type).color,
               }))}
-              onPick={linkCreature} />
+              onPick={linkCreature} more={{ label: 'From the SRD library…', onClick: () => setSrdOpen(true) }} />
+            <SrdCreaturePicker open={srdOpen} onClose={() => setSrdOpen(false)} addLabel="Link to this part"
+              onPicked={sb => (monsterIds.includes(sb.id) ? undefined : linkCreature(sb.id))} />
           </div>
         </div>
 

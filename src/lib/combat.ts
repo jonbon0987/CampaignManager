@@ -160,6 +160,38 @@ export function newCombatant(name: string): Combatant {
   return base({ name });
 }
 
+/**
+ * A name no one in the fight has: "Goblin", or the next letter when there's a
+ * Goblin already ("Goblin B"), as an encounter letters its creatures.
+ */
+export function freeName(name: string, taken: string[]): string {
+  const used = new Set(taken.map(t => t.trim().toLowerCase()));
+  const key = name.toLowerCase();
+  const lettered = [...used].some(t => t.length === key.length + 2 && t.startsWith(`${key} `) && /[a-z]$/.test(t));
+  if (!used.has(key) && !lettered) return name;
+  for (let i = used.has(key) ? 1 : 0; i < 26; i++) {
+    const next = `${name} ${String.fromCharCode(65 + i)}`;
+    if (!used.has(next.toLowerCase())) return next;
+  }
+  return `${name} ${taken.length + 1}`;
+}
+
+/** A creature joining mid-fight from its stat sheet: its HP, AC and Dex, and the sheet to open. */
+export function combatantFromSheet(
+  sb: Pick<MonsterStatblock, 'id' | 'name' | 'hit_points' | 'armor_class' | 'dex'>,
+  taken: string[],
+): Combatant {
+  const maxHp = sb.hit_points ?? 10;
+  return base({
+    name: freeName(sb.name.trim() || 'Creature', taken),
+    dexMod: abilityMod(sb.dex),
+    maxHp,
+    currentHp: maxHp,
+    ac: sb.armor_class ?? null,
+    statblockId: sb.id,
+  });
+}
+
 // ─── Turn order ──────────────────────────────────────────────────────────────
 
 /** Highest initiative first; ties go to the higher Dex. Not yet rolled goes last. */

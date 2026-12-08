@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { TitleInput } from './TitleInput';
+import { Button } from './Button';
 import { useAutoSave } from '../../hooks/useAutoSave';
 import { OverflowMenu } from './OverflowMenu';
 import { SlashField } from './SlashField';
@@ -15,6 +16,9 @@ import { limitFor } from '../../lib/fieldLimits';
 import { getAIProvider } from '../../lib/aiProvider';
 import { authHeaders } from '../../lib/apiClient';
 import { buildEntryPrompt, parseGeneratedEntry } from '../../lib/randomTableGeneration';
+import { SrdLibrary } from '../srd/SrdLibrary';
+import { useSrdEdition } from '../../hooks/useSrdEdition';
+import { srdSheetNote, srdToTableEntry, type SrdEdition, type SrdItem, type SrdMonster } from '../../lib/srd';
 import {
   RANDOM_TABLE_KINDS,
   DIE_SIZES,
@@ -147,6 +151,7 @@ export function RandomEncounterDetail({
   onViewStatblock,
   onSaveEncounter,
   onRunEncounter,
+  sheetFromSrd,
 }: {
   table: RandomEncounterTable;
   scope: 'world' | 'campaign';
@@ -157,6 +162,8 @@ export function RandomEncounterDetail({
   onViewStatblock?: (sb: MonsterStatblock) => void;
   onSaveEncounter?: (data: EncounterSaveData) => Promise<unknown> | void;
   onRunEncounter?: (data: EncounterSaveData) => Promise<unknown> | void;
+  /** A stat sheet to link an SRD creature by: one of that name, or a new copy. Offers the SRD in the creature picker. */
+  sheetFromSrd?: (m: SrdMonster, edition: SrdEdition) => Promise<MonsterStatblock>;
 }) {
   const [form, setForm] = useState<Form>(() => formFromTable(table));
   const [entries, setEntries] = useState<RandomEncounterEntry[]>(() => parseEntries(table.entries));
@@ -204,6 +211,29 @@ export function RandomEncounterDetail({
     setEntries(prev => prev.map(en => (en.id === id ? { ...en, ...patch } : en)));
   const setRarity = (id: string, rarity: string) =>
     setEntry(id, { rarity, weight: RARITY_WEIGHTS[rarity] ?? 1 });
+
+  // The SRD library, for one row: a creature to link, or a magic item to fill it with.
+  const srdEdition = useSrdEdition();
+  const [srdFor, setSrdFor] = useState<{ id: string; kind: 'creature' | 'item' } | null>(null);
+  const srdEntry = srdFor ? entries.find(en => en.id === srdFor.id) : undefined;
+  const linkSrdCreature = async (m: SrdMonster, ed: SrdEdition) => {
+    if (!srdFor || !sheetFromSrd) return;
+    const sb = await sheetFromSrd(m, ed);
+    setEntries(prev => prev.map(en => {
+      if (en.id !== srdFor.id) return en;
+      const creatures = en.creatures ?? [];
+      return {
+        ...en,
+        name: en.name.trim() ? en.name : m.name,
+        creatures: creatures.some(c => c.id === sb.id) ? creatures : [...creatures, { id: sb.id, note: null }],
+      };
+    }));
+  };
+  const fillFromSrdItem = async (i: SrdItem) => {
+    if (!srdFor) return;
+    const { rarity, ...fields } = srdToTableEntry(i);
+    setEntry(srdFor.id, { ...fields, ...(rarity ? { rarity, weight: RARITY_WEIGHTS[rarity] ?? 1 } : {}) });
+  };
   const removeEntry = (id: string) => setEntries(prev => prev.filter(en => en.id !== id));
   const addRow = () => setEntries(prev => [...prev, {
     ...defaultRandomEntry(),
@@ -468,9 +498,19 @@ export function RandomEncounterDetail({
               onSetRarity={r => setRarity(en.id, r)}
               onRemove={() => removeEntry(en.id)}
               onViewStatblock={onViewStatblock}
+              onSrd={k => (k === 'creature' && !sheetFromSrd ? undefined : setSrdFor({ id: en.id, kind: k }))}
+              srdCreatures={!!sheetFromSrd}
             />
           ))}
         </div>
+        <SrdLibrary kind="monsters" open={srdFor?.kind === 'creature'} onClose={() => setSrdFor(null)} edition={srdEdition}
+          addLabel="Link to this row"
+          note={name => srdSheetNote(statblocks, name)}
+          onAdd={linkSrdCreature} />
+        <SrdLibrary kind="items" sources={['magic']} open={srdFor?.kind === 'item'} onClose={() => setSrdFor(null)} edition={srdEdition}
+          addLabel="Fill this row"
+          note={() => (srdEntry && (srdEntry.name.trim() || srdEntry.itemText?.trim()) ? 'Replaces the row’s name, kind, attunement, rarity and text.' : null)}
+          onAdd={fillFromSrdItem} />
 
         <div className="rnd-entry-actions">
           <button
@@ -515,7 +555,7 @@ export function RandomEncounterDetail({
 
 function EntryRow({
   entry, idx, range, rolled, kind, rarityMode, statblocks, sbById,
-  onPatch, onSetRarity, onRemove, onViewStatblock,
+  onPatch, onSetRarity, onRemove, onViewStatblock, onSrd, srdCreatures,
 }: {
   entry: RandomEncounterEntry;
   idx: number;
@@ -529,6 +569,10 @@ function EntryRow({
   onSetRarity: (rarity: string) => void;
   onRemove: () => void;
   onViewStatblock?: (sb: MonsterStatblock) => void;
+  /** Opens the SRD library for this row: a creature to link, or a magic item to fill it with. */
+  onSrd?: (kind: 'creature' | 'item') => void;
+  /** Whether creatures can come from the SRD here. */
+  srdCreatures?: boolean;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const isEncounter = kind === 'encounter';
@@ -597,7 +641,8 @@ function EntryRow({
                 className="rnd-add-creature"
               >+ link creature</button>
               {pickerOpen && (
-                <CreaturePicker statblocks={statblocks} onPick={linkCreature} onClose={() => setPickerOpen(false)} />
+                <CreaturePicker statblocks={statblocks} onPick={linkCreature} onClose={() => setPickerOpen(false)}
+                  onSrd={srdCreatures && onSrd ? () => { setPickerOpen(false); onSrd('creature'); } : undefined} />
               )}
             </div>
 
@@ -626,6 +671,7 @@ function EntryRow({
                 <input type="checkbox" checked={!!entry.attunement} onChange={e => onPatch({ attunement: e.target.checked })} />
                 Attunement
               </label>
+              {onSrd && <Button size="xs" variant="ghost" onClick={() => onSrd('item')}>From the SRD…</Button>}
             </div>
             <textarea value={entry.itemText ?? ''} rows={2} onChange={e => onPatch({ itemText: e.target.value })}
               placeholder="Item text — what it does…"
@@ -689,10 +735,12 @@ function EntryRow({
   );
 }
 
-function CreaturePicker({ statblocks, onPick, onClose }: {
+function CreaturePicker({ statblocks, onPick, onClose, onSrd }: {
   statblocks: MonsterStatblock[];
   onPick: (sb: MonsterStatblock) => void;
   onClose: () => void;
+  /** Offers the SRD library under the stat sheets. */
+  onSrd?: () => void;
 }) {
   const [q, setQ] = useState('');
   const ref = useRef<HTMLDivElement>(null);
@@ -718,6 +766,11 @@ function CreaturePicker({ statblocks, onPick, onClose }: {
         ))}
         {list.length === 0 && <div className="rnd-picker-empty">No stat sheets to link.</div>}
       </div>
+      {onSrd && (
+        <button type="button" className="rnd-picker-item rnd-picker-srd" onClick={onSrd}>
+          <span>From the SRD library…</span>
+        </button>
+      )}
     </div>
   );
 }

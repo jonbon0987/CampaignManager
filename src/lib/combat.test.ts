@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  addCombatants, addTemp, combatantsFromEncounter, combatantsFromParty, currentCombatant, damage, heal,
+  addCombatants, addTemp, combatantFromSheet, combatantsFromEncounter, freeName, combatantsFromParty, currentCombatant, damage, heal,
   newCombatant, nextTurn, removeCombatant, setCurrentHp, setDeathSave, setInitiative, setMaxHp,
   startFight, toggleCondition, turnOrder, type Combatant, type Fight,
   CONDITIONS, CONDITION_RULES, concentrationDC, resolveConcentration, setConditionRounds,
@@ -31,6 +31,21 @@ describe('who joins a fight', () => {
     const [a, b] = combatantsFromParty([{ name: 'Sam', maxHp: 24, ac: 15 }, { name: 'Ash', maxHp: null, ac: null }]);
     expect(a).toMatchObject({ name: 'Sam', isPC: true, maxHp: 24, currentHp: 24, ac: 15 });
     expect(b).toMatchObject({ maxHp: 0, currentHp: 0 });
+  });
+
+  it('brings a creature in mid-fight from its stat sheet, under a name no one has', () => {
+    const sb = { id: 'w1', name: 'Wolf', hit_points: 11, armor_class: 13, dex: 15 } as MonsterStatblock;
+    expect(combatantFromSheet(sb, ['Sam'])).toMatchObject({ name: 'Wolf', maxHp: 11, currentHp: 11, ac: 13, dexMod: 2, statblockId: 'w1', isPC: false });
+    expect(combatantFromSheet(sb, ['Wolf']).name).toBe('Wolf B');
+    expect(combatantFromSheet({ ...sb, hit_points: null, name: ' ' }, []).maxHp).toBe(10);
+  });
+
+  it('letters a name the way an encounter does', () => {
+    expect(freeName('Goblin', [])).toBe('Goblin');
+    expect(freeName('Goblin', ['Goblin'])).toBe('Goblin B');
+    expect(freeName('Goblin', ['Goblin', 'Goblin B'])).toBe('Goblin C');
+    expect(freeName('Goblin', ['Goblin A', 'Goblin B'])).toBe('Goblin C');
+    expect(freeName('Goblin', ['Goblin Boss'])).toBe('Goblin');
   });
 });
 

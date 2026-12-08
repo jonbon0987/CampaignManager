@@ -9,8 +9,8 @@ const h = vi.hoisted(() => ({
   world: { value: null as ReturnType<typeof makeWorldContext> | null },
   confirm: { value: null as ReturnType<typeof makeConfirm> | null },
 }));
-vi.mock('../../context/CampaignContext', () => ({ useCampaign: () => h.campaign.value }));
-vi.mock('../../context/WorldContext', () => ({ useWorld: () => h.world.value }));
+vi.mock('../../context/CampaignContext', () => ({ useCampaign: () => h.campaign.value, useCampaignMaybe: () => h.campaign.value }));
+vi.mock('../../context/WorldContext', () => ({ useWorld: () => h.world.value, useWorldMaybe: () => h.world.value }));
 vi.mock('../../context/ConfirmContext', () => ({ useConfirm: () => h.confirm.value }));
 vi.mock('../../context/StatBlockPanelContext', () => ({ useStatBlockPanel: () => ({ openStatBlock: vi.fn() }) }));
 vi.mock('./CharacterWeb', () => ({ default: () => <div>CHARACTER_WEB</div> }));

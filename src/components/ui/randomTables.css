@@ -65,6 +65,7 @@ input.rnd-entry-name { width: 100%; background: transparent; border: none; outli
 .rnd-picker-search { width: 100%; padding: 8px 10px; background: var(--bg); border: none; border-bottom: 1px solid var(--rule); color: var(--ink); outline: none; font-size: var(--fs-xs); }
 .rnd-picker-list { max-height: 200px; overflow-y: auto; }
 .rnd-picker-item { display: flex; justify-content: space-between; width: 100%; padding: 7px 10px; background: transparent; border: none; border-bottom: 1px solid var(--rule-soft); cursor: pointer; color: var(--ink); font-size: var(--fs-xs); text-align: left; }
+.rnd-picker-srd { color: var(--gold); border-bottom: none; border-top: 1px solid var(--rule); }
 .rnd-picker-empty { padding: 12px; color: var(--ink-3); font-size: var(--fs-xs); }
 .rnd-result { max-width: 760px; }
 .rnd-result-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }

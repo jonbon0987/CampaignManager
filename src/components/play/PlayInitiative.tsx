@@ -1,7 +1,7 @@
 // The docked initiative tracker: the session's one fight, sized for the rail.
 // Same rules as the full-screen tracker (lib/combat), saved on the session.
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { X } from 'lucide-react';
 import { useCampaign } from '../../context/CampaignContext';
 import { usePlay } from '../../context/PlayContext';
@@ -10,7 +10,10 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { useFight, type FightControls } from '../../hooks/useFight';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
-import { combatantsFromParty, isDown, newCombatant, partyFrom, type Combatant } from '../../lib/combat';
+import { combatantFromSheet, combatantsFromParty, isDown, newCombatant, partyFrom, type Combatant } from '../../lib/combat';
+import { sheetNamed } from '../../lib/srd';
+import { SrdCreaturePicker } from '../srd/SrdCreaturePicker';
+import type { MonsterStatblock } from '../../lib/database.types';
 import { HpControl } from '../combat/HpControl';
 import { DeathSavePips } from '../combat/DeathSavePips';
 import { ConditionChips } from '../combat/ConditionChips';
@@ -64,7 +67,7 @@ function Row({ c, current, started, f }: { c: Combatant; current: boolean; start
 }
 
 export function PlayInitiative() {
-  const { pcs } = useCampaign();
+  const { pcs, monsterStatblocks } = useCampaign();
   const { fight, setFight, clearFight } = usePlay();
   const f = useFight(fight, setFight);
   const confirm = useConfirm();
@@ -73,9 +76,17 @@ export function PlayInitiative() {
   const missing = party.filter(p => !fight.combatants.some(c => c.isPC && c.name === p.name));
   const allRolled = fight.combatants.length > 0 && fight.combatants.every(c => c.initiative !== null);
 
+  // A stat sheet's name brings in the creature with its HP, AC and sheet; any other name joins as typed.
+  const listId = useId();
+  const [srdOpen, setSrdOpen] = useState(false);
+  const taken = fight.combatants.map(c => c.name);
+  const addSheet = (sb: MonsterStatblock) => f.add([combatantFromSheet(sb, taken)]);
   const add = () => {
-    if (!name.trim()) return;
-    f.add([newCombatant(name.trim())]);
+    const typed = name.trim();
+    if (!typed) return;
+    const sheet = sheetNamed(monsterStatblocks, typed);
+    if (sheet) addSheet(sheet);
+    else f.add([newCombatant(typed)]);
     setName('');
   };
 
@@ -115,8 +126,12 @@ export function PlayInitiative() {
       )}
 
       <div className="pi-add">
-        <Input look="inline" value={name} onChange={e => setName(e.target.value)} placeholder="Add a combatant…"
-          aria-label="Add a combatant" onKeyDown={e => { if (e.key === 'Enter') add(); }} />
+        <Input look="inline" value={name} onChange={e => setName(e.target.value)} placeholder="Add a combatant or stat sheet…"
+          aria-label="Add a combatant" list={listId} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
+        <datalist id={listId}>
+          {monsterStatblocks.filter(m => m.name.trim()).map(m => <option key={m.id} value={m.name} />)}
+        </datalist>
+        <Button size="sm" variant="secondary" onClick={() => setSrdOpen(true)} title="Add a creature from the SRD">+ SRD</Button>
         {missing.length > 0 && (
           <Button size="sm" variant="secondary" onClick={() => f.add(combatantsFromParty(missing))}>
             + {missing.length === party.length ? 'Party' : missing.map(m => m.name).join(', ')}
@@ -130,6 +145,7 @@ export function PlayInitiative() {
           }}>Clear</Button>
         )}
       </div>
+      <SrdCreaturePicker open={srdOpen} onClose={() => setSrdOpen(false)} addLabel="Add to the fight" onPicked={addSheet} />
     </div>
   );
 }

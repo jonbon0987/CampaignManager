@@ -1,15 +1,16 @@
 /**
  * Builds the app's SRD library (src/data/srd/*.json) from the 5e-bits
- * database's monster and magic item files, trimmed to what a stat sheet and an
- * item hold.
+ * database's monster, magic item, spell and equipment files, trimmed to what a
+ * stat sheet, an item and a spell card hold.
  *
  *   npx tsx scripts/buildSrd.ts <dir>
  *
- * <dir> holds 2014-Monsters.json, 2014-Magic-Items.json, 2024-Monsters.json and
- * 2024-Magic-Items.json, downloaded from
+ * <dir> holds <edition>-Monsters.json, <edition>-Magic-Items.json,
+ * <edition>-Spells.json and <edition>-Equipment.json for 2014 and 2024,
+ * downloaded from
  * https://github.com/5e-bits/5e-srd-api/tree/main/packages/5e-database/src/<edition>/en
- * (5e-SRD-Monsters.json, 5e-SRD-Magic-Items.json). See src/data/srd/NOTICE.md
- * for the licences.
+ * (5e-SRD-Monsters.json, 5e-SRD-Magic-Items.json, 5e-SRD-Spells.json,
+ * 5e-SRD-Equipment.json). See src/data/srd/NOTICE.md for the licences.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -152,16 +153,23 @@ function paragraphs(lines: string[]): string {
   }, '');
 }
 
+const typeOf = (s: string) => ITEM_TYPE.find(([re]) => re.test(s))?.[1];
+
 function item(i: Json) {
   const desc = list(i.desc).map(str);
   const category = str((i.equipment_category as Json)?.name);
   const rarityText = str((i.rarity as Json)?.name);
-  const line = desc[0] ?? '';
+  // 2024's first line is only the kind ("Rod"); it gets the rarity and attunement the book prints after it.
+  const bare = desc[0] ?? '';
+  const line = bare && !/[,(]/.test(bare) && rarityText
+    ? `${bare}, ${rarityText}${i.attunement === true ? ' (Requires Attunement)' : ''}`
+    : bare;
   const attune = line.match(/requires attunement(?: by ([^)]+))?/i);
   return {
     id: str(i.index),
     name: str(i.name),
-    type: ITEM_TYPE.find(([re]) => re.test(category))?.[1] ?? 'other',
+    // The line names the kind ("Rod", "Scroll") where 2024 files them all as wondrous items.
+    type: typeOf(line) ?? typeOf(category) ?? 'other',
     // "Varies" or a range ("Uncommon (+1), Rare (+2)…") takes the first rarity named, else none.
     rarity: RARITY.find(([re]) => re.test(rarityText))?.[1] ?? null,
     rarityText,
@@ -172,9 +180,147 @@ function item(i: Json) {
   };
 }
 
+// --------------- Spells ---------------
+
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+const upperFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Text as paragraphs: the 2014 data's list of them, or 2024's one string with line breaks. */
+function textOf(v: unknown): string {
+  const lines = (Array.isArray(v) ? v.map(str) : str(v).split('\n')).flatMap(l => l.split('\n')).map(l => l.trim()).filter(Boolean);
+  return paragraphs(lines);
+}
+
+/** "Concentration, up to 1 minute", whichever way the edition wrote it. */
+function duration(d: string, concentration: boolean): string {
+  const t = d.trim().replace(/^concentration,?\s*/i, '');
+  return concentration ? `Concentration, ${lowerFirst(t)}` : upperFirst(t);
+}
+
+function spell(s: Json) {
+  const material = str(s.material).trim().replace(/\.$/, '');
+  const components = list(s.components).map(str).map(c => (c === 'M' && material ? `M (${lowerFirst(material)})` : c)).join(', ');
+  const higher = textOf(s.higher_level);
+  return {
+    id: str(s.index),
+    name: str(s.name),
+    level: Number(s.level) || 0,
+    school: str((s.school as Json)?.name),
+    castingTime: upperFirst(str(s.casting_time)),
+    range: upperFirst(str(s.range)),
+    components,
+    duration: duration(str(s.duration), s.concentration === true),
+    concentration: s.concentration === true,
+    ritual: s.ritual === true,
+    classes: list(s.classes).map(c => str((c as Json).name)).filter(Boolean),
+    text: textOf(s.desc ?? s.description),
+    higher: higher || undefined,
+  };
+}
+
+// --------------- Equipment ---------------
+
+/** A category as one of its kind: "Arcane Foci" is an arcane focus. */
+const SINGULAR: Record<string, string> = {
+  'Standard Gear': 'Adventuring gear', 'Adventuring Gear': 'Adventuring gear', Ammunition: 'Ammunition',
+  'Equipment Packs': 'Equipment pack', 'Arcane Foci': 'Arcane focus', 'Druidic Foci': 'Druidic focus',
+  'Holy Symbols': 'Holy symbol', Kits: 'Kit', "Artisan's Tools": "Artisan's tools", 'Gaming Sets': 'Gaming set',
+  'Musical Instrument': 'Musical instrument', 'Musical Instruments': 'Musical instrument', 'Other Tools': 'Tool',
+  'Mounts and Other Animals': 'Mount', 'Tack, Harness, and Drawn Vehicles': 'Tack or drawn vehicle',
+  'Waterborne Vehicles': 'Waterborne vehicle', Shield: 'Shield', Shields: 'Shield',
+};
+const one = (cat: string) => SINGULAR[cat] ?? cat;
+
+function cost(e: Json): string | undefined {
+  const c = e.cost as Json | undefined;
+  if (!c || c.quantity == null) return undefined;
+  const each = `${c.quantity} ${str(c.unit)}`;
+  return Number(e.quantity) > 1 ? `${each} per ${e.quantity}` : each;
+}
+
+/** What it is, in a word or three: "Martial melee weapon", "Heavy armor", "Equipment pack". */
+function gearKind(e: Json): { type: string; kind: string } {
+  const cats = [str((e.equipment_category as Json)?.name), ...list(e.equipment_categories).map(c => str((c as Json).name))].filter(Boolean);
+  const has = (n: string) => cats.includes(n);
+  if (has('Weapon') || has('Weapons')) {
+    const cr = str(e.category_range) || cats.find(c => /^(Simple|Martial) (Melee|Ranged) Weapons$/.test(c))?.replace(/s$/, '') || 'Weapon';
+    return { type: 'weapon', kind: upperFirst(`${cr.replace(/ Weapon$/, '').toLowerCase()} weapon`).replace(/^Weapon weapon$/, 'Weapon') };
+  }
+  if (has('Armor')) {
+    const ac = str(e.armor_category) || cats.find(c => /^(Light|Medium|Heavy) Armor$|^Shields?$/.test(c)) || 'Armor';
+    return { type: 'armor', kind: /shield/i.test(ac) ? 'Shield' : upperFirst(`${ac.replace(/ Armor$/, '').toLowerCase()} armor`) };
+  }
+  if (/^potion/i.test(str(e.name))) return { type: 'potion', kind: 'Potion' };
+  const sub = str((e.gear_category as Json)?.name) || str(e.tool_category) || str(e.vehicle_category)
+    || cats.find(c => SINGULAR[c] && !['Adventuring Gear', 'Tools'].includes(c)) || (has('Tools') ? 'Other Tools' : cats[0] ?? '');
+  return { type: 'gear', kind: one(sub) || 'Adventuring gear' };
+}
+
+const ABILITY: Record<string, string> = { STR: 'Strength', DEX: 'Dexterity', CON: 'Constitution', INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma' };
+const ft = (r: Json | undefined) => (r && r.normal ? `${r.normal}${r.long ? `/${r.long}` : ''} ft.` : '');
+
+function gear(e: Json) {
+  const { type, kind } = gearKind(e);
+  const bits: string[] = [];
+  const dmg = e.damage as Json | undefined;
+  if (dmg?.damage_dice) {
+    const two = e.two_handed_damage as Json | undefined;
+    bits.push(`**Damage:** ${str(dmg.damage_dice)} ${str((dmg.damage_type as Json)?.name).toLowerCase()}${two?.damage_dice ? ` (${str(two.damage_dice)} two-handed)` : ''}`);
+  }
+  const props = list(e.properties).map(p => str((p as Json).name)).filter(Boolean);
+  if (props.length) bits.push(`**Properties:** ${props.join(', ')}`);
+  if (type === 'weapon' && (e.weapon_range === 'Ranged' || (e.range as Json)?.long)) bits.push(`**Range:** ${ft(e.range as Json)}`);
+  const thrown = ft(e.throw_range as Json);
+  if (thrown && thrown !== ft(e.range as Json)) bits.push(`**Thrown:** ${thrown}`);
+  if (e.mastery) bits.push(`**Mastery:** ${str((e.mastery as Json).name)}`);
+  const ac = e.armor_class as Json | undefined;
+  if (ac?.base != null) {
+    const shield = kind === 'Shield';
+    const dex = ac.dex_bonus ? ` + Dex modifier${Number(ac.max_bonus) > 0 ? ` (max ${ac.max_bonus})` : ''}` : '';
+    bits.push(`**Armor Class:** ${shield ? `+${ac.base}` : `${ac.base}${dex}`}`);
+  }
+  if (Number(e.str_minimum) > 0) bits.push(`**Strength:** ${e.str_minimum}`);
+  if (e.stealth_disadvantage === true) bits.push('**Stealth:** Disadvantage');
+  if (e.don_time) bits.push(`**Don/doff:** ${str(e.don_time)} / ${str(e.doff_time)}`);
+  if (e.ability) bits.push(`**Ability:** ${ABILITY[str((e.ability as Json).name)] ?? str((e.ability as Json).name)}`);
+  const uses = list(e.utilize).map(u => {
+    const dc = ((u as Json).dc as Json | undefined)?.dc_value;
+    return `${str((u as Json).name)}${dc ? ` (DC ${dc})` : ''}`;
+  });
+  if (uses.length) bits.push(`**Utilize:** ${uses.join(', ')}`);
+  const crafts = names(e.craft);
+  if (crafts) bits.push(`**Craft:** ${crafts}`);
+  const speed = e.speed as Json | undefined;
+  if (speed?.quantity) bits.push(`**Speed:** ${speed.quantity} ${str(speed.unit).replace('ft/round', 'ft.').replace('mph', 'mph')}`);
+  if (e.capacity) bits.push(`**Carrying capacity:** ${str(e.capacity)}`);
+  const contents = list(e.contents).map(c => {
+    const { item: it, quantity } = c as { item: Json; quantity: number };
+    return `${str(it?.name)}${quantity > 1 ? ` ×${quantity}` : ''}`;
+  }).filter(Boolean);
+  if (contents.length) bits.push(`**Contents:** ${contents.join(', ')}`);
+  const weight = Number(e.weight) > 0 ? `${e.weight} lb.` : undefined;
+  if (weight) bits.push(`**Weight:** ${weight}`);
+  const desc = textOf(e.desc ?? e.description);
+  const special = textOf(e.special);
+  const notes = textOf(e.notes);
+  return {
+    id: str(e.index),
+    name: str(e.name),
+    type,
+    rarity: null,
+    rarityText: '',
+    attunement: false,
+    line: kind,
+    // The numbers as a list, then the rules text.
+    text: [bits.map(b => `- ${b}`).join('\n'), desc, special, notes].filter(Boolean).join('\n\n'),
+    cost: cost(e),
+    weight,
+  };
+}
+
 const dir = process.argv[2];
 if (!dir) {
-  console.error('Usage: npx tsx scripts/buildSrd.ts <dir with the four 5e-bits JSON files>');
+  console.error('Usage: npx tsx scripts/buildSrd.ts <dir with the eight 5e-bits JSON files>');
   process.exit(1);
 }
 mkdirSync(OUT, { recursive: true });
@@ -182,7 +328,11 @@ for (const edition of ['2014', '2024']) {
   const read = (f: string) => JSON.parse(readFileSync(join(dir, `${edition}-${f}.json`), 'utf8')) as Json[];
   const monsters = read('Monsters').map(monster).sort((a, b) => a.name.localeCompare(b.name));
   const items = read('Magic-Items').map(item).sort((a, b) => a.name.localeCompare(b.name));
+  const spells = read('Spells').map(spell).sort((a, b) => a.name.localeCompare(b.name));
+  const equipment = read('Equipment').map(gear).sort((a, b) => a.name.localeCompare(b.name));
   writeFileSync(join(OUT, `monsters-${edition}.json`), JSON.stringify(monsters));
   writeFileSync(join(OUT, `items-${edition}.json`), JSON.stringify(items));
-  console.log(`✓ ${edition}: ${monsters.length} monsters, ${items.length} magic items`);
+  writeFileSync(join(OUT, `spells-${edition}.json`), JSON.stringify(spells));
+  writeFileSync(join(OUT, `equipment-${edition}.json`), JSON.stringify(equipment));
+  console.log(`✓ ${edition}: ${monsters.length} monsters, ${items.length} magic items, ${spells.length} spells, ${equipment.length} pieces of equipment`);
 }

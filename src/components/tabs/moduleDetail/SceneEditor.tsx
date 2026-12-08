@@ -19,6 +19,7 @@ import { Button } from '../../ui/Button';
 import { limitFor } from '../../../lib/fieldLimits';
 import type { Module, Submodule, Scene, MonsterStatblock } from '../../../lib/database.types';
 import { TypeTag, InlinePicker } from './pickers';
+import { SrdCreaturePicker } from '../../srd/SrdCreaturePicker';
 import { getModuleTypeInfo } from '../../../lib/theme';
 import { parseLinkedIds, SCENE_TYPES } from '../../../lib/moduleStructure';
 import { Input } from '../../ui/Input';
@@ -88,6 +89,7 @@ export function SceneEditor({ scene, part, module, index, total, prev, next, onO
   const linkedIds = parseLinkedIds(scene.linked_monster_ids);
   const linked = linkedIds.map(id => monsterStatblocks.find(m => m.id === id)).filter((m): m is MonsterStatblock => !!m);
   const linkCreature = (id: string) => upsertScene({ ...sceneRef.current, linked_monster_ids: JSON.stringify([...linkedIds, id]) });
+  const [srdOpen, setSrdOpen] = useState(false);
   const unlinkCreature = (id: string) => upsertScene({ ...sceneRef.current, linked_monster_ids: JSON.stringify(linkedIds.filter(x => x !== id)) });
 
   const remove = async () => {
@@ -164,7 +166,9 @@ export function SceneEditor({ scene, part, module, index, total, prev, next, onO
                 id: m.id, label: m.name, meta: m.challenge_rating ? `CR ${m.challenge_rating}` : undefined,
                 glyph: '☠', color: getModuleTypeInfo(m.creature_type).color,
               }))}
-              onPick={linkCreature} />
+              onPick={linkCreature} more={{ label: 'From the SRD library…', onClick: () => setSrdOpen(true) }} />
+            <SrdCreaturePicker open={srdOpen} onClose={() => setSrdOpen(false)} addLabel="Link to this scene"
+              onPicked={sb => (linkedIds.includes(sb.id) ? undefined : linkCreature(sb.id))} />
           </div>
         </div>
 

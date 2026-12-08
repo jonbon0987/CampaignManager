@@ -69,12 +69,14 @@ export function TypeTag({ type, types, onPick }: {
 /* ── Generic inline picker popover (anchor button + option list) ── */
 export interface PickerOption { id: string; label: string; meta?: string; glyph?: string; color?: string; }
 
-export function InlinePicker({ label, options, onPick, header, radio }: {
+export function InlinePicker({ label, options, onPick, header, radio, more }: {
   label: string;
   options: PickerOption[];
   onPick: (id: string) => void;
   header?: ReactNode;
   radio?: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void };
+  /** One more way to add, under the options: "From the SRD library…". */
+  more?: { label: string; onClick: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const ref = useClickAway<HTMLSpanElement>(open, () => setOpen(false));
@@ -89,7 +91,7 @@ export function InlinePicker({ label, options, onPick, header, radio }: {
               options={radio.options} onChange={radio.onChange} />
           )}
           {options.length === 0
-            ? <div className="md-pop-empty">Nothing available to add.</div>
+            ? (!more && <div className="md-pop-empty">Nothing available to add.</div>)
             : options.map(o => (
               <button key={o.id}
                 // eslint-disable-next-line no-restricted-syntax -- option in an inline popover
@@ -99,6 +101,12 @@ export function InlinePicker({ label, options, onPick, header, radio }: {
                 {o.meta && <span className="md-pop-item-meta">{o.meta}</span>}
               </button>
             ))}
+          {more && (
+            // eslint-disable-next-line no-restricted-syntax -- option in an inline popover
+            <button className="md-pop-item md-pop-more" onClick={() => { setOpen(false); more.onClick(); }}>
+              <span>{more.label}</span>
+            </button>
+          )}
         </div>
       )}
     </span>

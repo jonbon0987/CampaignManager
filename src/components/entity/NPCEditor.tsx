@@ -34,6 +34,9 @@ import { npcSheetKind } from './sheetKinds';
 import { patchFrom } from '../../lib/characterSheet';
 import { NPC_GROUP, STATBLOCK_GROUP, type NpcSheetValues, type StatSheetValues } from '../../lib/npcSheet';
 import type { MonsterStatblock } from '../../lib/database.types';
+import { SrdLibrary } from '../srd/SrdLibrary';
+import { useSrdEdition } from '../../hooks/useSrdEdition';
+import type { SrdEdition, SrdMonster } from '../../lib/srd';
 
 /** What the editor writes back: every field it shows. */
 export type NPCFields = Pick<NPC,
@@ -74,6 +77,8 @@ export interface NPCSheetImport {
   statblockById: (id: string) => MonsterStatblock | undefined;
   /** Saves the ticked changes onto the NPC's stat sheet (or a new one) and returns its id. */
   saveStatblock: (patch: StatSheetValues, existingId: string | null, npcName: string) => Promise<string>;
+  /** Copies an SRD creature in as the NPC's own stat sheet and returns its id. */
+  copySrd?: (m: SrdMonster, edition: SrdEdition, npcName: string) => Promise<string>;
 }
 
 export function NPCEditor({ npc, scope, factions, locations, statblocks, save, remove, onDeleted, onOpenStatBlock, onOpenLocation, canon, usedIn, onOpenCampaign, sheetImport }: {
@@ -99,6 +104,8 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
   const confirm = useConfirm();
   const [form, setForm] = useState<NPCFields>(() => toFields(npc));
   const { locked, unlock } = useCanonLock(canon?.origin);
+  const edition = useSrdEdition();
+  const [srdOpen, setSrdOpen] = useState(false);
 
   const { status, saveNow } = useAutoSave({ data: form, onSave: async data => { await save(data); }, delay: 800 });
 
@@ -137,6 +144,16 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
       ? await sheetImport.saveStatblock(sbPatch, form.statblock_id, npcPatch.name ?? form.name)
       : form.statblock_id;
     setForm(f => ({ ...f, ...npcPatch, statblock_id: statblockId }));
+  };
+
+  // An SRD creature as this NPC's stat sheet: a copy of its own, to change and tick off.
+  const copySrd = sheetImport?.copySrd;
+  const currentSheet = form.statblock_id ? statblocks.find(s => s.id === form.statblock_id) : undefined;
+  const srdNote = (name: string) => {
+    const as = form.name.trim() ? `${form.name.trim()}’s` : `a ${name}`;
+    return currentSheet
+      ? `Copies ${name} in as ${as} stat sheet, in place of ${currentSheet.name || 'the one linked now'} (which stays in your stat sheets).`
+      : `Copies ${name} into your stat sheets as ${as} stat sheet.`;
   };
 
   const handleDelete = async () => {
@@ -308,6 +325,7 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
               {form.statblock_id && onOpenStatBlock && (
                 <Button variant="primary" size="xs" onClick={() => onOpenStatBlock(form.statblock_id!)}>View</Button>
               )}
+              {copySrd && <Button variant="ghost" size="xs" onClick={() => setSrdOpen(true)}>From the SRD…</Button>}
             </div>
           </div>
         )}
@@ -320,6 +338,16 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
           <label className="as-ll">Session history</label>
           <SessionHistory entityType="npc" entityId={npc.id} />
         </div>
+      )}
+
+      {/* Outside the canon lock's fieldset, which would disable the dialog's own buttons. */}
+      {copySrd && (
+        <SrdLibrary kind="monsters" open={srdOpen} onClose={() => setSrdOpen(false)} edition={edition}
+          addLabel="Use for this NPC" note={srdNote}
+          onAdd={async (m, ed) => {
+            const id = await copySrd(m, ed, form.name);
+            setForm(f => ({ ...f, statblock_id: id }));
+          }} />
       )}
     </div>
   );
