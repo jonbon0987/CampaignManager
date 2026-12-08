@@ -55,6 +55,24 @@ describe('a stat sheet as read at the table', () => {
     expect(rested.slots[0].used).toBe(0);
   });
 
+  it('keeps a box the same, ticked or not, so ticking never shifts the row', () => {
+    render(<StatBlockBody m={sheet()} onSpellcasting={vi.fn()} />);
+    const spent = screen.getByRole('button', { name: '1st-level slots, use 1' });
+    const fresh = screen.getByRole('button', { name: '1st-level slots, use 2' });
+    expect(spent.className).toContain('on');
+    expect(fresh.className).not.toContain('on');
+    // The tick is in both; only the spent box shows it.
+    expect([spent.textContent, fresh.textContent]).toEqual(['✓', '✓']);
+  });
+
+  it('keeps each spell’s comma with its name, so a line never starts with one', () => {
+    const { container } = render(<StatBlockBody m={sheet({ spellcasting: mage({ spells: [
+      { id: 'a', name: 'Greater Invisibility', level: 1, uses: null, used: 0 },
+      { id: 'b', name: 'Ice Storm', level: 1, uses: null, used: 0 },
+    ] }) })} />);
+    expect(Array.from(container.querySelectorAll('.sb-spell-item')).map(e => e.textContent)).toEqual(['Greater Invisibility,', 'Ice Storm']);
+  });
+
   it('opens what an SRD spell does, and leaves names the SRD hasn’t as text', async () => {
     render(<StatBlockBody m={sheet({ spellcasting: mage({ spells: [...mage().spells, { id: 'e', name: 'Hex Bolt', level: 1, uses: null, used: 0 }] }) })} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Fireball' }));

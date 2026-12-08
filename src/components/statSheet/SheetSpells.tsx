@@ -21,7 +21,10 @@ import {
 import { SheetSection } from './SheetAbilities';
 import './statSheet.css';
 
-/** Boxes for a slot's or a spell's uses; clicking one ticks off up to it, or back to just before it. */
+/**
+ * Boxes for a slot's or a spell's uses; clicking one ticks off up to it, or back to just before it.
+ * Every box holds its tick, hidden until spent, so ticking one doesn't move the row's baseline.
+ */
 export function UsePips({ total, used, label, onSet }: { total: number; used: number; label: string; onSet?: (used: number) => void }) {
   return (
     <span className="sb-pips" role="group" aria-label={`${label}: ${used} of ${total} used`}>
@@ -30,9 +33,9 @@ export function UsePips({ total, used, label, onSet }: { total: number; used: nu
         <button key={n} type="button" className={`sb-pip${n <= used ? ' on' : ''}`}
           aria-label={`${label}, use ${n}`} aria-pressed={n <= used}
           title={n <= used ? 'Spent: click to get it back' : 'Click when it’s used'}
-          onClick={() => onSet(n <= used ? n - 1 : n)}>{n <= used ? '✓' : ''}</button>
+          onClick={() => onSet(n <= used ? n - 1 : n)}>✓</button>
       ) : (
-        <span key={n} className={`sb-pip is-static${n <= used ? ' on' : ''}`} aria-hidden>{n <= used ? '✓' : ''}</span>
+        <span key={n} className={`sb-pip is-static${n <= used ? ' on' : ''}`} aria-hidden>✓</span>
       ))}
     </span>
   );
@@ -76,8 +79,12 @@ export function SheetSpells({ sc, source, onChange, edition }: {
   const ed = edition ?? fallback;
   const srd = useSrdSpells(ed, sc.spells.length > 0);
   const [open, setOpen] = useState<SrdSpell | null>(null);
+  // Each name keeps its comma, so a line breaks after "Greater Invisibility," and not before the comma.
   const names = (list: SheetSpell[]) => list.map((s, i) => (
-    <Fragment key={s.id}>{i > 0 && ', '}<SpellName spell={s} srd={srd} openId={open?.id ?? null} onOpen={setOpen} /></Fragment>
+    <Fragment key={s.id}>
+      <span className="sb-spell-item"><SpellName spell={s} srd={srd} openId={open?.id ?? null} onOpen={setOpen} />{i < list.length - 1 && ','}</span>
+      {i < list.length - 1 && ' '}
+    </Fragment>
   ));
   // The spells with their own uses, by how many: "3/day each", "1/day each".
   const byUses = new Map<number, SheetSpell[]>();
