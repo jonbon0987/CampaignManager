@@ -58,13 +58,22 @@ export function casterFromSheet(sb: SheetForCasting): Caster | null {
   return { ability, mod, dc, attack, prof, level };
 }
 
-/** "Spell save DC 14 · +6 to hit · Intelligence +3 · 9th-level spellcaster" */
-export function casterLine(c: Caster): string {
+/** What of the caster's a spell's text calls on: a save, a spell attack, the modifier… */
+export type CasterPart = 'dc' | 'attack' | 'mod' | 'prof' | 'level';
+
+/**
+ * "spell save DC 14 · +6 to hit · Intelligence +3 · 9th-level spellcaster",
+ * or only the parts a spell uses: a save spell has a DC and no to-hit.
+ */
+export function casterLine(c: Caster, uses?: ReadonlySet<CasterPart>): string {
+  const has = (p: CasterPart) => !uses || uses.has(p);
   return [
-    c.dc != null ? `spell save DC ${c.dc}` : null,
-    c.attack != null ? `${signed(c.attack)} to hit` : null,
-    c.ability ? `${ABILITY_NAMES[c.ability]}${c.mod != null ? ` ${signed(c.mod)}` : ''}` : null,
-    c.level != null ? `${ordinal(c.level)}-level spellcaster` : null,
+    has('dc') && c.dc != null ? `spell save DC ${c.dc}` : null,
+    has('attack') && c.attack != null ? `${signed(c.attack)} to hit` : null,
+    has('mod') && c.ability ? `${ABILITY_NAMES[c.ability]}${c.mod != null ? ` ${signed(c.mod)}` : ''}` : null,
+    // Only for a spell that names it.
+    uses?.has('prof') && c.prof != null ? `proficiency bonus ${signed(c.prof)}` : null,
+    has('level') && c.level != null ? `${ordinal(c.level)}-level spellcaster` : null,
   ].filter(Boolean).join(' · ');
 }
 
@@ -110,31 +119,37 @@ function scaleNote(text: string, level: number | null): { text: string; note: st
   return { text, note: '' };
 }
 
-/** The spell's text with the caster's numbers worked in. Markdown; see TAILOR_HREF. */
-export function tailorSpellText(text: string, c: Caster): string {
+/** The spell's text with the caster's numbers worked in (markdown; see TAILOR_HREF), and which of them it used. */
+export function tailorSpell(text: string, c: Caster): { markdown: string; uses: Set<CasterPart> } {
+  const uses = new Set<CasterPart>();
+  const use = (p: CasterPart, out: string) => { uses.add(p); return out; };
   const scaled = scaleNote(text, c.level);
+  if (scaled.note) uses.add('level');
   const re = new RegExp(PARTS.join('|'), 'gi');
   const out = scaled.text.replace(re, (whole, ...args) => {
     const g = args[args.length - 1] as Record<string, string | undefined>;
     if (g.dm) {
       if (c.mod == null) return `${chip(g.dm, 'dice', 'Roll it')}${whole.slice(g.dm.length)}`;
       const dice = c.mod === 0 ? g.dm : `${g.dm} ${c.mod > 0 ? '+' : '-'} ${Math.abs(c.mod)}`;
-      return `${whole}${after(dice, 'dice', 'With its modifier')}`;
+      return use('mod', `${whole}${after(dice, 'dice', 'With its modifier')}`);
     }
-    if (g.ssdc) return c.dc != null ? `${whole}${after(String(c.dc), 'value', 'Its spell save DC')}` : whole;
-    if (g.atk) return c.attack != null ? `${whole}${after(`${signed(c.attack)} to hit`, 'attack', 'Its spell attack')}` : whole;
-    if (g.sam) return c.attack != null ? `${whole}${after(signed(c.attack), 'attack', 'Its spell attack modifier')}` : whole;
-    if (g.mod) return c.mod != null ? `${whole}${after(signed(c.mod), 'value', 'Its spellcasting ability modifier')}` : whole;
+    if (g.ssdc) return c.dc != null ? use('dc', `${whole}${after(String(c.dc), 'value', 'Its spell save DC')}`) : whole;
+    if (g.atk) return c.attack != null ? use('attack', `${whole}${after(`${signed(c.attack)} to hit`, 'attack', 'Its spell attack')}`) : whole;
+    if (g.sam) return c.attack != null ? use('attack', `${whole}${after(signed(c.attack), 'attack', 'Its spell attack modifier')}`) : whole;
+    if (g.mod) return c.mod != null ? use('mod', `${whole}${after(signed(c.mod), 'value', 'Its spellcasting ability modifier')}`) : whole;
     if (g.abil) {
       if (!c.ability) return whole;
       const name = ABILITY_NAMES[c.ability];
-      return c.mod != null ? `${whole}${after(`${name} ${signed(c.mod)}`, 'check', 'Its spellcasting ability')}` : `${whole} (${name})`;
+      return use('mod', c.mod != null ? `${whole}${after(`${name} ${signed(c.mod)}`, 'check', 'Its spellcasting ability')}` : `${whole} (${name})`);
     }
-    if (g.pb) return c.prof != null ? `${whole}${after(signed(c.prof), 'value', 'Its proficiency bonus')}` : whole;
+    if (g.pb) return c.prof != null ? use('prof', `${whole}${after(signed(c.prof), 'value', 'Its proficiency bonus')}`) : whole;
     if (g.pdice) return after(g.pdice, 'dice', 'Roll it').slice(1);
     if (g.dice) return chip(whole, 'dice', 'Roll it');
     // A saving throw against the caster.
-    return c.dc != null ? `${whole}${after(`DC ${c.dc}`, 'value', 'Its spell save DC')}` : whole;
+    return c.dc != null ? use('dc', `${whole}${after(`DC ${c.dc}`, 'value', 'Its spell save DC')}`) : whole;
   });
-  return out.replace(MARK, scaled.note);
+  return { markdown: out.replace(MARK, scaled.note), uses };
 }
+
+/** The spell's text with the caster's numbers worked in. */
+export const tailorSpellText = (text: string, c: Caster) => tailorSpell(text, c).markdown;

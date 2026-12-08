@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { casterFromSheet, casterLine, tailorSpellText, type Caster } from './spellTailor';
+import { casterFromSheet, casterLine, tailorSpell, tailorSpellText, type Caster } from './spellTailor';
 import type { MonsterStatblock } from './database.types';
 
 const mage: Caster = { ability: 'int', mod: 3, dc: 14, attack: 6, prof: 3, level: 9 };
@@ -25,6 +25,16 @@ describe('what a sheet casts with', () => {
   it('sums it up in a line', () => {
     expect(casterLine(mage)).toBe('spell save DC 14 · +6 to hit · Intelligence +3 · 9th-level spellcaster');
     expect(casterLine({ ...mage, attack: null, mod: null, level: null })).toBe('spell save DC 14 · Intelligence');
+  });
+  it('names only what a spell uses: a save spell has a DC and no to-hit', () => {
+    const line = (text: string) => casterLine(mage, tailorSpell(text, mage).uses);
+    expect(line('Each creature makes a Dexterity saving throw, taking 8d6 Fire damage.')).toBe('spell save DC 14');
+    expect(line('Make a ranged spell attack. The damage increases when you reach levels 5 (2d10), 11 (3d10), and 17 (4d10).'))
+      .toBe('+6 to hit · 9th-level spellcaster');
+    expect(line('It regains 1d8 + your spellcasting ability modifier.')).toBe('Intelligence +3');
+    expect(line('make an ability check using your spellcasting ability.')).toBe('Intelligence +3');
+    expect(line('Add your proficiency bonus.')).toBe('proficiency bonus +3');
+    expect(line('You and your gear float, and only the dice decide: roll 1d4.')).toBe('');
   });
 });
 

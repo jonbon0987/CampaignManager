@@ -11,7 +11,7 @@ import { MarkdownContent } from '../ui/MarkdownContent';
 import { RollChip } from '../ui/RollableText';
 import { SRD_SHORT, spellLine, type SrdEdition, type SrdSpell } from '../../lib/srd';
 import { parseDice } from '../../lib/dice';
-import { casterLine, tailorSpellText, TAILOR_HREF, type Caster } from '../../lib/spellTailor';
+import { casterLine, tailorSpell, TAILOR_HREF, type Caster } from '../../lib/spellTailor';
 
 const textOf = (children: ReactNode): string =>
   Array.isArray(children) ? children.map(textOf).join('') : typeof children === 'string' || typeof children === 'number' ? String(children) : '';
@@ -59,6 +59,10 @@ export function SpellCard({ spell, edition, heading = 'h3', caster, casterName }
     ['Duration', spell.duration],
   ];
   const source = [casterName, spell.name].filter(Boolean).join(' · ');
+  // As the sheet casts it, with only the numbers this spell uses: a save spell has a DC, not a to-hit.
+  const body = caster ? tailorSpell(spell.text, caster) : null;
+  const higher = caster && spell.higher ? tailorSpell(spell.higher, caster) : null;
+  const line = caster && body ? casterLine(caster, new Set([...body.uses, ...(higher?.uses ?? [])])) : '';
   const label = <span className="srd-higher-label">{spell.level === 0 ? 'Cantrip upgrade.' : 'At higher levels.'}</span>;
   return (
     <article className={`srd-entry srd-spell${heading === 'h4' ? ' is-inline' : ''}`} aria-label={spell.name}>
@@ -69,18 +73,20 @@ export function SpellCard({ spell, edition, heading = 'h3', caster, casterName }
           <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
         ))}
       </dl>
-      {caster ? (
+      {body ? (
         <>
-          <p className="srd-caster">
-            <span className="srd-caster-label">{casterName ? `As ${casterName} casts it` : 'As cast'}</span> · {casterLine(caster)}
-          </p>
+          {line && (
+            <p className="srd-caster">
+              <span className="srd-caster-label">{casterName ? `As ${casterName} casts it` : 'As cast'}</span> · {line}
+            </p>
+          )}
           <div className="markdown-preview">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={tailoredParts(source, false)}>{tailorSpellText(spell.text, caster)}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={tailoredParts(source, false)}>{body.markdown}</ReactMarkdown>
           </div>
-          {spell.higher && (
+          {higher && (
             <div className="srd-higher">
               {label}{' '}
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={tailoredParts(source, true)}>{tailorSpellText(spell.higher, caster)}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={tailoredParts(source, true)}>{higher.markdown}</ReactMarkdown>
             </div>
           )}
         </>
