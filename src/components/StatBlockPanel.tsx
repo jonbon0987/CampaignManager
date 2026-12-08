@@ -3,13 +3,18 @@ import { StatBlockBody } from './tabs/CreatureStatblocks';
 import { isStatBlockEmpty } from '../lib/statblocks';
 import { getTypeStyle } from '../lib/theme';
 import type { MonsterStatblock } from '../lib/database.types';
+import type { Spellcasting } from '../lib/spellcasting';
 import { IconButton } from './ui/IconButton';
 
 /**
  * The one place a stat sheet is read, docked in the rail, in a campaign or the
  * world. Every "view stat sheet" opens it (useStatBlockPanel().openStatBlock).
+ * `onSpellcasting` saves a spell use or slot ticked off here.
  */
-export default function StatBlockPanel({ statblocks: monsterStatblocks }: { statblocks: MonsterStatblock[] }) {
+export default function StatBlockPanel({ statblocks: monsterStatblocks, onSpellcasting }: {
+  statblocks: MonsterStatblock[];
+  onSpellcasting?: (id: string, next: Spellcasting) => void;
+}) {
   const { activeStatBlockId, closeStatBlock } = useStatBlockPanel();
 
   const open = activeStatBlockId !== null;
@@ -118,7 +123,7 @@ export default function StatBlockPanel({ statblocks: monsterStatblocks }: { stat
       >
         {statblock ? (
           <>
-            <StatBlockBody m={statblock} />
+            <StatBlockBody m={statblock} onSpellcasting={onSpellcasting && (next => onSpellcasting(statblock.id, next))} />
             {isStatBlockEmpty(statblock) && (
               <p style={{ color: 'var(--ink-3)', fontSize: 'var(--fs-md)', fontStyle: 'italic' }}>
                 No content for this stat sheet yet.

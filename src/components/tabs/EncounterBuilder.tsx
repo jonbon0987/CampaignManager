@@ -20,7 +20,7 @@ import { difficultyMeta, encounterStatusMeta } from '../../lib/theme';
 // ================================================================
 
 export default function EncounterBuilder({ openId, onOpenConsumed }: { openId?: string | null; onOpenConsumed?: () => void } = {}) {
-  const { encounters, upsertEncounter, deleteEncounter, monsterStatblocks, upsertMonsterStatblock, pcs, selectedCampaign } = useCampaign();
+  const { encounters, upsertEncounter, deleteEncounter, monsterStatblocks, upsertMonsterStatblock, setStatblockSpellcasting, pcs, selectedCampaign } = useCampaign();
   // The campaign's rules rate its encounters (unset reads as 2014).
   const edition = selectedCampaign?.rules_edition ?? '2014';
   // While a session is live, Run hands the fight to Play's Initiative instead.
@@ -198,6 +198,7 @@ export default function EncounterBuilder({ openId, onOpenConsumed }: { openId?: 
           <InitiativeTracker
             encounter={runningEncounter}
             statblocks={monsterStatblocks}
+            onSpellcasting={setStatblockSpellcasting}
             party={party}
             onClose={() => setRunningEncounter(null)}
           />

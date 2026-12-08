@@ -7,8 +7,8 @@ import { PlayerSharesContext, type PlayerSharesValue } from '../../context/playe
 const h = vi.hoisted(() => ({ confirm: vi.fn() }));
 vi.mock('../../context/ConfirmContext', () => ({ useConfirm: () => h.confirm }));
 vi.mock('../ui/SlashField', () => ({
-  SlashField: ({ value, onChange, readOnly }: { value: string; onChange: (v: string) => void; readOnly?: boolean }) => (
-    <textarea aria-label="rich text" value={value ?? ''} readOnly={readOnly} onChange={e => onChange(e.target.value)} />
+  SlashField: ({ value, onChange, readOnly, placeholder }: { value: string; onChange: (v: string) => void; readOnly?: boolean; placeholder?: string }) => (
+    <textarea aria-label="rich text" value={value ?? ''} readOnly={readOnly} placeholder={placeholder} onChange={e => onChange(e.target.value)} />
   ),
 }));
 vi.mock('../session/SessionHistory', () => ({ SessionHistory: () => <div>Session history list</div> }));
@@ -183,9 +183,55 @@ describe('StatSheetEditor', () => {
   const sheet = (over: Partial<MonsterStatblock> = {}) => ({
     id: 's1', name: 'Ghoul', creature_type: 'undead', challenge_rating: '1', armor_class: 12, ac_descriptor: null, hit_points: 22, hit_dice: null,
     speed: '30 ft.', str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6, saving_throws: null, skills: null, damage_immunities: 'poison',
-    damage_resistances: null, condition_immunities: null, senses: null, languages: null, content: null, dm_notes: null, tags: null, sort_order: 0,
+    damage_resistances: null, condition_immunities: null, senses: null, languages: null, content: null, spellcasting: null, dm_notes: null, tags: null, sort_order: 0,
     ...over,
   }) as MonsterStatblock;
+  const lastSaved = (save: ReturnType<typeof vi.fn>) => save.mock.calls.at(-1)![0] as MonsterStatblock;
+
+  it('writes each kind of ability in its own section, and saves them under their headings', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<StatSheetEditor statblock={sheet({ content: 'Medium undead\n\nTraits\nStench. Smells.\n\nActions\nClaws. +4 to hit.' })} scope="campaign" save={save} remove={vi.fn()} />);
+    expect((screen.getByPlaceholderText(/^Always-on abilities/) as HTMLTextAreaElement).value).toBe('Stench. Smells.');
+    expect((screen.getByPlaceholderText(/^One per line: Multiattack/) as HTMLTextAreaElement).value).toBe('Claws. +4 to hit.');
+    expect((screen.getByPlaceholderText(/^Size, type and alignment/) as HTMLTextAreaElement).value).toBe('Medium undead');
+    // The rarer sections wait in the Add row.
+    expect(screen.queryByPlaceholderText(/^Nimble Escape/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+ Bonus actions' }));
+    fireEvent.change(screen.getByPlaceholderText(/^Nimble Escape/), { target: { value: 'Leap. Jumps 20 ft.' } });
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
+    expect(lastSaved(save).content).toBe('Medium undead\n\n### Traits\nStench. Smells.\n\n### Actions\nClaws. +4 to hit.\n\n### Bonus Actions\nLeap. Jumps 20 ft.');
+  });
+
+  it('asks a sheet written before sections to be sorted into them', () => {
+    render(<StatSheetEditor statblock={sheet({ content: 'Claws. +4 to hit.' })} scope="campaign" save={vi.fn()} remove={vi.fn()} />);
+    expect(screen.getByText(/Written before stat sheets had sections/)).toBeTruthy();
+  });
+
+  it('adds spells with how many times each can be cast', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<StatSheetEditor statblock={sheet()} scope="campaign" save={save} remove={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Spells & cantrips' }));
+    fireEvent.change(screen.getByLabelText('Spell save DC'), { target: { value: '13' } });
+    fireEvent.change(screen.getByLabelText('1st-level slots'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add spell' }));
+    fireEvent.change(screen.getByLabelText('Spell 1 name'), { target: { value: 'Bless' } });
+    fireEvent.change(screen.getByLabelText('Bless level'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Bless: times it can be cast'), { target: { value: '2' } });
+    await waitFor(() => expect(lastSaved(save)?.spellcasting?.spells[0]).toMatchObject({ name: 'Bless', level: 1, uses: 2 }), { timeout: 2000 });
+    expect(lastSaved(save).spellcasting).toMatchObject({ save_dc: 13, slots: [{ level: 1, max: 3, used: 0 }] });
+  });
+
+  it('keeps uses ticked off in the rail when it saves', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const spells = (used: number) => ({ ability: null, save_dc: null, attack: null, slots: [], spells: [{ id: 'f', name: 'Fireball', level: 3, uses: 2, used }] });
+    const { rerender } = render(<StatSheetEditor statblock={sheet({ spellcasting: spells(0) })} scope="campaign" save={save} remove={vi.fn()} />);
+    // Ticked off at the table while the editor is open…
+    rerender(<StatSheetEditor statblock={sheet({ spellcasting: spells(2) })} scope="campaign" save={save} remove={vi.fn()} />);
+    // …then an edit here doesn't bring the uses back.
+    fireEvent.change(screen.getByLabelText('Hit points'), { target: { value: '30' } });
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
+    expect(lastSaved(save).spellcasting?.spells[0].used).toBe(2);
+  });
 
   it('saves as you type, numbers as numbers', async () => {
     const save = vi.fn().mockResolvedValue(undefined);

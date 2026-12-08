@@ -5,6 +5,7 @@
 // against existing + newly-created creatures — are unit-testable in isolation.
 
 import type { EncounterCombatant, MonsterStatblockInsert } from './database.types';
+import { normalizeSpellcasting } from './spellcasting';
 
 export function toIntOrNull(v: unknown): number | null {
   const n = parseInt(String(v ?? '').trim(), 10);
@@ -56,6 +57,7 @@ export function creatureToInsert(
     senses: c.senses ? String(c.senses) : null,
     languages: c.languages ? String(c.languages) : null,
     content: c.content ? String(c.content) : null,
+    spellcasting: normalizeSpellcasting(c.spellcasting),
     dm_notes: c.dm_notes ? String(c.dm_notes) : null,
     tags: c.tags ? String(c.tags) : null,
     sort_order: sortOrder,

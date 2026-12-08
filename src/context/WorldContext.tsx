@@ -28,6 +28,9 @@ import type { EncounterSaveData } from '../lib/encounters';
 import { defaultRandomEntry } from '../lib/randomEncounter';
 import useLocalStorage from '../hooks/useLocalStorage';
 import { useDeletedToast } from '../hooks/useDeletedToast';
+import { useToast } from './ToastContext';
+import { errorMessage } from '../lib/errors';
+import type { Spellcasting } from '../lib/spellcasting';
 import { RESTORED_EVENT } from '../lib/trash';
 import { monthsOf } from '../lib/calendar';
 
@@ -239,6 +242,8 @@ interface WorldContextType {
   deleteWorldFaction: (id: string) => Promise<void>;
   createBestiaryEntry: () => Promise<string | null>;
   upsertWorldStatblock: (data: Omit<MonsterStatblockInsert, 'world_id' | 'campaign_id'> & { id?: string }) => Promise<MonsterStatblock>;
+  /** A stat sheet's spells only: a use or slot ticked off at the table. Shows at once, saves behind. */
+  setWorldStatblockSpellcasting: (id: string, spellcasting: Spellcasting | null) => void;
   deleteBestiaryEntry: (id: string) => Promise<void>;
   createEncounter: () => Promise<string | null>;
   deleteEncounter: (id: string) => Promise<void>;
@@ -733,6 +738,16 @@ export function WorldProvider({ children }: { children: ReactNode }) {
     return dbEntry;
   }, [activeWorldId]);
 
+  // Ticks save one after another, so a quick run of them lands in order.
+  const toast = useToast();
+  const spellSaves = useRef(Promise.resolve());
+  const setWorldStatblockSpellcasting = useCallback((id: string, spellcasting: Spellcasting | null) => {
+    setRawStatblocks(prev => prev.map(s => (s.id === id ? { ...s, spellcasting } : s)));
+    spellSaves.current = spellSaves.current
+      .then(() => MonsterStatblocksDB.setSpellcasting(id, spellcasting))
+      .catch(err => toast(errorMessage(err), 'error'));
+  }, [toast]);
+
   const deleteBestiaryEntry = useCallback(async (id: string): Promise<void> => {
     await MonsterStatblocksDB.delete(id);
     setRawStatblocks(prev => prev.filter(b => b.id !== id));
@@ -932,6 +947,7 @@ export function WorldProvider({ children }: { children: ReactNode }) {
     upsertWorldFaction,
     createBestiaryEntry,
     upsertWorldStatblock,
+    setWorldStatblockSpellcasting,
     createEncounter,
     upsertWorldEncounter,
     worldRandomEncounterTables: rawRandomTables,
@@ -961,7 +977,7 @@ export function WorldProvider({ children }: { children: ReactNode }) {
     createLocation, upsertWorldLocation,
     createNPC, upsertWorldNPC,
     createFaction, upsertWorldFaction,
-    createBestiaryEntry, upsertWorldStatblock, createEncounter, upsertWorldEncounter,
+    createBestiaryEntry, upsertWorldStatblock, setWorldStatblockSpellcasting, createEncounter, upsertWorldEncounter,
     createRandomEncounterTable, upsertWorldRandomEncounterTable,
     npcById, locById, loreById, facById, sbById,
     selected, setSelected,

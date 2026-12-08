@@ -6,6 +6,8 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { useStatBlockPanel } from '../../context/StatBlockPanelContext';
 import { ImageThumb } from '../ui/ImageThumb';
 import { StatSheetEditor } from '../entity/StatSheetEditor';
+import { CONTENT_SPEC, SPELLCASTING_SPEC } from '../../lib/statblockCompletion';
+import { normalizeSpellcasting } from '../../lib/spellcasting';
 import { ListDetail, ListRow, Pill, EmptyDetail } from '../ui/ListDetail';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../Modal';
@@ -531,7 +533,8 @@ Respond with a JSON object using this exact structure (no markdown, just raw JSO
   "condition_immunities": "(omit if none)",
   "senses": "(e.g. \\"darkvision 60 ft., passive Perception 15\\")",
   "languages": "(e.g. \\"Common, Draconic\\" — omit if none)",
-  "content": "Full actions, bonus actions, reactions, legendary actions, and special traits as plain text.",
+  "content": ${JSON.stringify(CONTENT_SPEC)},
+  "spellcasting": ${JSON.stringify(SPELLCASTING_SPEC)},
   "tags": "comma-separated flavor tags (e.g. undead, boss, ranged)",
   "dm_notes": "2-3 sentences of DM tactics and encounter tips"
 }`;
@@ -569,6 +572,7 @@ Respond with a JSON object using this exact structure (no markdown, just raw JSO
         senses: parsed.senses ? String(parsed.senses) : null,
         languages: parsed.languages ? String(parsed.languages) : null,
         content: parsed.content ? String(parsed.content) : null,
+        spellcasting: normalizeSpellcasting(parsed.spellcasting),
         dm_notes: parsed.dm_notes ? String(parsed.dm_notes) : null,
         tags: parsed.tags ? String(parsed.tags) : null,
         sort_order: Math.floor(Date.now() / 1000),

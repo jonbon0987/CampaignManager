@@ -5,13 +5,16 @@ import { useReportRecord } from '../../context/NavigationContext';
 import { Modal } from '../Modal';
 import { FormField } from '../FormField';
 import { StatBlockText } from '../ui/StatBlockText';
+import { SheetAbilities } from '../statSheet/SheetAbilities';
+import { SheetSpells } from '../statSheet/SheetSpells';
+import type { Spellcasting } from '../../lib/spellcasting';
 import { RollableText } from '../ui/RollableText';
 import { getAIProvider } from '../../lib/aiProvider';
 import { authHeaders } from '../../lib/apiClient';
 import { buildSelectedContextBlock } from '../../lib/campaignContext';
 import { EntityContextPicker } from '../ui/EntityContextPicker';
 import { useSelectedContextEntities, type ContextRef } from '../../hooks/useSelectedContextEntities';
-import { parsedToMonsterForm, statblockFieldsFromForm } from '../../lib/statblockCompletion';
+import { CONTENT_SPEC, parsedToMonsterForm, SPELLCASTING_SPEC, statblockFieldsFromForm } from '../../lib/statblockCompletion';
 import { markDraft } from '../../hooks/useDiscardBlankDraft';
 import { ListDetail, ListRow, EmptyDetail, Pill } from '../ui/ListDetail';
 import { StatSheetEditor } from '../entity/StatSheetEditor';
@@ -92,7 +95,8 @@ export function AbilityInput({ label, value, onChange }: {
 // Structured stat block viewer (shared by view modal and StatBlockPanel)
 // ================================================================
 
-export function StatBlockBody({ m }: { m: MonsterStatblock }) {
+/** `onSpellcasting` lets the spells' uses be ticked off; without it they only show. */
+export function StatBlockBody({ m, onSpellcasting }: { m: MonsterStatblock; onSpellcasting?: (next: Spellcasting) => void }) {
   const hasAbilityScores = m.str != null || m.dex != null || m.con != null || m.int != null || m.wis != null || m.cha != null;
   const hasDefenses = m.armor_class != null || m.hit_points != null || m.speed;
   const initiative = m.dex != null ? abilityModLabel(m.dex) : null;
@@ -178,28 +182,10 @@ export function StatBlockBody({ m }: { m: MonsterStatblock }) {
         </div>
       )}
 
-      {/* Free-form actions / traits */}
-      {m.content && (
-        <div>
-          <div style={sectionLabel}>Actions &amp; Traits</div>
-          <StatBlockText
-            as="pre"
-            text={m.content}
-            rollableFor={m.name}
-            style={{
-              color: 'var(--ink)',
-              lineHeight: '1.7',
-              fontFamily: 'var(--display)',
-              fontSize: 'var(--fs-md)',
-              backgroundColor: 'var(--bg)',
-              border: '1px solid var(--rule)',
-              borderRadius: 'var(--radius)',
-              padding: '12px',
-              whiteSpace: 'pre-wrap',
-              margin: 0,
-            }}
-          />
-        </div>
+      {/* Traits, actions, bonus actions… each under its heading, then the spells */}
+      {(m.content || m.spellcasting) && (
+        <SheetAbilities content={m.content} source={m.name}
+          spells={m.spellcasting && <SheetSpells sc={m.spellcasting} source={m.name} onChange={onSpellcasting} />} />
       )}
 
       {/* DM Notes */}
@@ -355,7 +341,8 @@ Respond with a JSON object using this exact structure (no markdown, just raw JSO
   "condition_immunities": "(e.g. \\"charmed, frightened\\" — omit if none)",
   "senses": "(e.g. \\"darkvision 60 ft., passive Perception 15\\")",
   "languages": "(e.g. \\"Common, Draconic\\" — omit if none)",
-  "content": "Full actions, bonus actions, reactions, legendary actions, and special traits as plain text. Do NOT repeat AC/HP/speed/ability scores here.",
+  "content": ${JSON.stringify(CONTENT_SPEC)},
+  "spellcasting": ${JSON.stringify(SPELLCASTING_SPEC)},
   "tags": "comma-separated flavor tags (e.g. undead, boss, ranged)",
   "dm_notes": "2-3 sentences of DM tactics and encounter tips"
 }`;

@@ -70,7 +70,7 @@ const NPC_SCHEMA = {
         condition_immunities: str('As written, or null.'),
         senses: str('E.g. "darkvision 60 ft., passive Perception 13".'),
         languages: str('E.g. "Common, Orc".'),
-        content: str('Traits, then "Actions" with each attack as "Name. +N to hit, damage." and any bonus actions, reactions or legendary actions, as plain text in the sheet’s own words. Do not repeat AC, HP, speed or ability scores.'),
+        content: str('The abilities in sections, each under its heading line: "### Traits", "### Actions" (each attack as "Name. +N to hit, damage."), then "### Bonus Actions", "### Reactions", "### Legendary Actions" if it has them, in the sheet’s own words. Spell lists as written ("1st level (4 slots): …", "2/Day each: …") under a "Spellcasting." entry. Do not repeat AC, HP, speed or ability scores.'),
       },
       required: [],
     },

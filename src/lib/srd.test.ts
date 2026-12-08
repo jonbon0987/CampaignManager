@@ -37,6 +37,15 @@ describe('SRD monsters', () => {
     expect(r.creature_type).toBe('beast');
     expect(r.content).toContain('Damage Vulnerabilities: fire\n\nActions');
     expect(r.tags).toBe('SRD 5.2.1, small');
+    expect(s.spellcasting).toBeNull();
+  });
+
+  it('turns a caster’s spell lists into spells to tick off', () => {
+    const mage = srdToStatblock({ ...goblin, name: 'Mage', text: 'Actions\nSpellcasting. The mage casts one of the following spells, using Intelligence as the spellcasting ability (spell save DC 14):\nAt will: Light\n1/Day each: Fly' }, '2024');
+    expect(mage.spellcasting?.spells.map(x => [x.name, x.uses])).toEqual([['Light', null], ['Fly', 1]]);
+    expect(mage.spellcasting?.save_dc).toBe(14);
+    expect(mage.content).toContain('(spell save DC 14).');
+    expect(mage.content).not.toContain('1/Day each');
   });
 });
 

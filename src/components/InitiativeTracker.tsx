@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Encounter, MonsterStatblock } from '../lib/database.types';
+import type { Spellcasting } from '../lib/spellcasting';
 import {
   combatantsFromEncounter, combatantsFromParty, newCombatant,
   type Combatant, type Condition, type Fight, type PartyMember,
@@ -24,13 +25,15 @@ interface InitiativeTrackerProps {
   statblocks: MonsterStatblock[];
   party?: PartyMember[];
   onClose: () => void;
+  /** Saves a spell use or slot ticked off on a stat sheet beside the fight. */
+  onSpellcasting?: (id: string, next: Spellcasting) => void;
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
 // The full-screen runner for an encounter. Its rules live in lib/combat and its
 // HP, death-save and condition controls in components/combat, both shared with
 // Play's docked tracker.
-export function InitiativeTracker({ encounter, statblocks, party = [], onClose }: InitiativeTrackerProps) {
+export function InitiativeTracker({ encounter, statblocks, party = [], onClose, onSpellcasting }: InitiativeTrackerProps) {
   const [fight, setFight] = useState<Fight>(() => ({
     combatants: [...combatantsFromEncounter(encounter, statblocks), ...combatantsFromParty(party)],
     turn: -1,
@@ -154,7 +157,7 @@ export function InitiativeTracker({ encounter, statblocks, party = [], onClose }
       {/* The stat sheet, docked beside the fight as it is beside the app */}
       {activeStatBlockId && (
         <div className="itk-sheet">
-          <StatBlockPanel statblocks={statblocks} />
+          <StatBlockPanel statblocks={statblocks} onSpellcasting={onSpellcasting} />
         </div>
       )}
     </div>

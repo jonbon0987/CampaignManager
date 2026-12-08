@@ -173,7 +173,7 @@ function AppInner() {
 
   const activeViewMode = viewModes[activeTab] ?? TAB_DEFAULT_VIEW[activeTab] ?? 'list';
   const setViewMode = (v: string) => setViewModes(prev => ({ ...prev, [activeTab]: v }));
-  const { loading, error, selectedCampaign, selectedCampaignId, monsterStatblocks, loadModuleTree } = useCampaign();
+  const { loading, error, selectedCampaign, selectedCampaignId, monsterStatblocks, setStatblockSpellcasting, loadModuleTree } = useCampaign();
   // A record the address names by a short id opens once it has loaded.
   const routeRecords = useCampaignRouteRecords();
   const target = openTarget && isShortRef(openTarget.id)
@@ -270,7 +270,7 @@ function AppInner() {
   // One docked rail: a stat block when one is open, else the assistant, else
   // the table tools while a session is in play.
   const rail = activeStatBlockId
-    ? <StatBlockPanel statblocks={monsterStatblocks} />
+    ? <StatBlockPanel statblocks={monsterStatblocks} onSpellcasting={setStatblockSpellcasting} />
     : chrome.assistantOpen ? <Workbench open onClose={() => chrome.setAssistantOpen(false)} chat={chat} />
     : runMode ? <PlayTools /> : null;
 
@@ -667,7 +667,7 @@ function WorldShell() {
   // One docked rail: a stat sheet when one is open, else the assistant.
   const { activeStatBlockId } = useStatBlockPanel();
   const rail = activeStatBlockId
-    ? <StatBlockPanel statblocks={world.worldStatblocks} />
+    ? <StatBlockPanel statblocks={world.worldStatblocks} onSpellcasting={world.setWorldStatblockSpellcasting} />
     : chrome.assistantOpen ? <Workbench open onClose={() => chrome.setAssistantOpen(false)} chat={chat} /> : null;
 
   return (

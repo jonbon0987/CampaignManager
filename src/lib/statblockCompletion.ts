@@ -7,8 +7,10 @@
 // Pure — no React/fetch — so the mapping/merge is unit-tested.
 // -----------------------------------------------------------
 
-import type { MonsterForm } from './statblocks';
+import type { MonsterForm, MonsterTextKey } from './statblocks';
 import type { MonsterStatblock } from './database.types';
+import { normalizeSpellcasting, spellLines, castingLine } from './spellcasting';
+import { hasSectionText, mergeSections, parseSections, serializeSections, SHEET_SECTIONS, type SheetSections } from './statSections';
 
 const s = (v: unknown): string => (v == null ? '' : String(v));
 
@@ -39,22 +41,39 @@ export function parsedToMonsterForm(parsed: Record<string, unknown>): MonsterFor
     content: s(parsed.content),
     dm_notes: s(parsed.dm_notes),
     tags: s(parsed.tags),
+    spellcasting: normalizeSpellcasting(parsed.spellcasting),
   };
 }
 
 /**
  * Merge `generated` into `current`, keeping every field the DM has already
  * filled and only taking generated values for blank fields. `creature_type`
- * always keeps the current value (it has a sensible default).
+ * always keeps the current value (it has a sensible default). The abilities
+ * merge section by section, so written traits keep and missing actions fill.
  */
 export function mergeMissing(current: MonsterForm, generated: MonsterForm): MonsterForm {
   const out = { ...current };
   (Object.keys(current) as (keyof MonsterForm)[]).forEach(key => {
-    if (key === 'creature_type') return;
+    if (key === 'creature_type' || key === 'spellcasting' || key === 'content') return;
     if (!current[key].trim() && generated[key].trim()) out[key] = generated[key];
   });
+  out.content = serializeSections(mergeSheetSections(parseSections(current.content), generated.content));
+  out.spellcasting = current.spellcasting ?? generated.spellcasting;
   return out;
 }
+
+/** Abilities written before sheets had sections: kept as they are, not added to. */
+const unsorted = (s: SheetSections) => s.overview.trim() !== '' && !hasSectionText(s);
+
+/** The sections as written, with the assistant's filling the empty ones (a sheet written before sections is left alone). */
+export const mergeSheetSections = (have: SheetSections, generatedContent: string): SheetSections =>
+  unsorted(have) ? have : mergeSections(have, parseSections(generatedContent));
+
+/** How the assistant is asked to write a sheet's abilities, shared by every prompt that makes one. */
+export const CONTENT_SPEC = `The creature's abilities in sections, each starting with its heading line, in this order and leaving out the ones it doesn't have: ${SHEET_SECTIONS.map(x => `"### ${x.heading}"`).join(', ')}. Under each heading, one entry per paragraph as "**Name.** description", e.g. "**Scimitar.** Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage." Do NOT repeat AC/HP/speed/ability scores here, and don't list spells here (they go in "spellcasting").`;
+
+/** The sheet's spells, as the assistant is asked for them. */
+export const SPELLCASTING_SPEC = `null if it casts no spells; otherwise {"ability": "int|wis|cha", "save_dc": (integer), "attack": (integer spell attack bonus), "slots": {"1": 4, "2": 3} (spell slots per spell level, {} if it has none), "spells": [{"name": "Fire Bolt", "level": 0}, {"name": "Fireball", "level": 3, "uses": 2}]}. Level 0 is a cantrip. "uses" is how many times a day it can cast that spell; leave it out for cantrips, at-will spells and spells cast from slots.`;
 
 const STATBLOCK_JSON_SPEC = `{
   "name": "...",
@@ -74,13 +93,14 @@ const STATBLOCK_JSON_SPEC = `{
   "condition_immunities": "(omit if none)",
   "senses": "(e.g. \\"darkvision 60 ft., passive Perception 15\\")",
   "languages": "(e.g. \\"Common, Draconic\\" — omit if none)",
-  "content": "Full actions, bonus actions, reactions, legendary actions, and special traits as plain text. Do NOT repeat AC/HP/speed/ability scores here.",
+  "content": ${JSON.stringify(CONTENT_SPEC)},
+  "spellcasting": ${JSON.stringify(SPELLCASTING_SPEC)},
   "tags": "comma-separated flavor tags",
   "dm_notes": "2-3 sentences of DM tactics"
 }`;
 
 // Human labels for the fields we surface as "already provided" in the prompt.
-const FIELD_LABELS: Partial<Record<keyof MonsterForm, string>> = {
+const FIELD_LABELS: Partial<Record<MonsterTextKey, string>> = {
   name: 'Name',
   creature_type: 'Creature type',
   challenge_rating: 'Challenge rating',
@@ -97,7 +117,7 @@ const FIELD_LABELS: Partial<Record<keyof MonsterForm, string>> = {
   condition_immunities: 'Condition immunities',
   senses: 'Senses',
   languages: 'Languages',
-  content: 'Actions & traits',
+  content: 'Abilities (traits, actions…)',
   dm_notes: 'DM notes',
   tags: 'Tags',
 };
@@ -111,18 +131,21 @@ export function buildCompletionPrompt(
   form: MonsterForm,
   opts: { contextBlock?: string; additional?: string } = {},
 ): string {
-  const provided = (Object.keys(FIELD_LABELS) as (keyof MonsterForm)[])
-    .filter(k => form[k].trim() !== '')
-    .map(k => `- ${FIELD_LABELS[k]}: ${form[k].trim()}`)
-    .join('\n');
+  const sc = form.spellcasting;
+  const provided = [
+    ...(Object.keys(FIELD_LABELS) as MonsterTextKey[])
+      .filter(k => form[k].trim() !== '')
+      .map(k => `- ${FIELD_LABELS[k]}: ${form[k].trim()}`),
+    ...(sc ? [`- Spellcasting: ${[castingLine(sc), ...spellLines(sc)].filter(Boolean).join('; ')}`] : []),
+  ].join('\n');
 
   const providedBlock = provided
     ? `\n\nAlready provided (KEEP these EXACTLY — do not change them):\n${provided}`
     : '';
-  const hasContent = form.content.trim() !== '';
-  const contentClause = hasContent
+  const sections = parseSections(form.content);
+  const contentClause = sections.actions.trim() || unsorted(sections)
     ? ''
-    : `\n\nIMPORTANT: the "content" field is REQUIRED and is currently empty — you MUST author it in full. Write the creature's special traits and Actions (attacks with to-hit, reach/range, and damage), plus bonus actions, reactions, and legendary actions where the challenge rating warrants. Never return an empty "content".`;
+    : `\n\nIMPORTANT: the creature has no Actions yet — you MUST write them. Return "content" with its special traits and Actions (attacks with to-hit, reach/range, and damage), plus bonus actions, reactions, and legendary actions where the challenge rating warrants, keeping any section already written word for word. Never return an empty "content".`;
   const additional = opts.additional?.trim() ? `\n\nAdditional DM instructions: ${opts.additional.trim()}` : '';
 
   return `Complete this partial D&D 5e creature stat block into a full, ready-to-run stat block. Keep every value already provided EXACTLY as given, and author everything that is missing (ability scores, AC, HP, speed, saves, skills, senses, languages, damage types, AND a full actions/traits block) so the result is complete and internally consistent with the creature's challenge rating and type. If no challenge rating is given, choose one that fits.${providedBlock}${contentClause}${opts.contextBlock ?? ''}${additional}
@@ -141,6 +164,7 @@ export function formFromStatblock(m: MonsterStatblock): MonsterForm {
     saving_throws: m.saving_throws ?? '', skills: m.skills ?? '', damage_immunities: m.damage_immunities ?? '',
     damage_resistances: m.damage_resistances ?? '', condition_immunities: m.condition_immunities ?? '',
     senses: m.senses ?? '', languages: m.languages ?? '', content: m.content ?? '', dm_notes: m.dm_notes ?? '', tags: m.tags ?? '',
+    spellcasting: normalizeSpellcasting(m.spellcasting),
   };
 }
 
@@ -158,5 +182,6 @@ export function statblockFieldsFromForm(f: MonsterForm): StatSheetFields {
     saving_throws: text(f.saving_throws), skills: text(f.skills), damage_immunities: text(f.damage_immunities),
     damage_resistances: text(f.damage_resistances), condition_immunities: text(f.condition_immunities),
     senses: text(f.senses), languages: text(f.languages), content: text(f.content), dm_notes: text(f.dm_notes), tags: text(f.tags),
+    spellcasting: normalizeSpellcasting(f.spellcasting),
   };
 }

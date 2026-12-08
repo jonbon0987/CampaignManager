@@ -183,6 +183,7 @@ export function makeStyles(p: PdfPalette, fonts: PdfFonts) {
     statRule: { borderBottomWidth: 1.25, borderBottomColor: p.accent, marginVertical: 4 },
     statLine: { fontSize: SIZE.small + 0.5, marginBottom: 1 },
     statLabel: { fontWeight: 600, color: p.accent },
+    statSection: { fontSize: SIZE.h4, fontWeight: 600, color: p.accent, letterSpacing: 0.3, marginTop: 5, paddingBottom: 1, borderBottomWidth: 0.6, borderBottomColor: p.accent, marginBottom: 3 },
     abilities: { flexDirection: 'row', justifyContent: 'space-around', marginVertical: 2 },
     ability: { alignItems: 'center', width: 52 },
     abilityName: { fontWeight: 600, fontSize: SIZE.small, color: p.accent },

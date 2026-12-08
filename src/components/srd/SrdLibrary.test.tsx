@@ -28,7 +28,9 @@ describe('SrdLibrary', () => {
     const count = screen.getByText(/of 341 creatures/).textContent!;
     expect(parseInt(count, 10)).toBeGreaterThan(0);
     expect(screen.getAllByText(/^CR (2\d|30) · dragon/).length).toBe(parseInt(count, 10));
-    expect(screen.getByText('Actions & Traits')).toBeTruthy();
+    // The preview reads as a stat block: each kind of ability under its own heading.
+    expect(screen.getByRole('region', { name: 'Actions' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Legendary actions' })).toBeTruthy();
   });
 
   it('moves through the list with the arrow keys and adds with Enter', async () => {
