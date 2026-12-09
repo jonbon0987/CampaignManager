@@ -226,6 +226,9 @@ export type DocumentInput =
   | { kind: 'pdf';       payload: string; filename?: string } // base64
   | { kind: 'gdocs-url'; payload: string };
 
+/** A document picked in a creation gate but not read yet: a file, or a Google Doc's link. */
+export type ImportSource = File | Extract<DocumentInput, { kind: 'gdocs-url' }>;
+
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   // Works in browsers. Chunked to avoid call stack overflow for large files.
   const bytes = new Uint8Array(buffer);
@@ -295,7 +298,7 @@ export async function extractClientSide(file: File): Promise<DocumentInput> {
   throw new Error(`Unsupported file type: ${name}. Supported: .txt, .md, .docx, .pdf`);
 }
 
-export function parseGoogleDocsUrl(url: string): DocumentInput {
+export function parseGoogleDocsUrl(url: string): Extract<DocumentInput, { kind: 'gdocs-url' }> {
   const trimmed = url.trim();
   if (!googleDocId(trimmed)) {
     throw new Error('That doesn\'t look like a Google Docs URL.');
@@ -323,6 +326,8 @@ export function passProgressText(pass: { index: number; total: number; label: st
 export interface ParseDocumentResponse {
   summary: string;
   actions: ImportAction[];
+  /** A Google Doc's own title. Files already have a filename, so it's only set for links. */
+  documentName?: string;
 }
 
 export async function submitDocument(
@@ -371,6 +376,7 @@ export async function submitDocument(
   const decoder = new TextDecoder();
   let summary = '';
   let actions: ImportAction[] = [];
+  let documentName: string | undefined;
   let buffer = '';
 
   let actionCounter = 0;
@@ -389,7 +395,7 @@ export async function submitDocument(
       index?: number;
       total?: number;
       label?: string;
-      // Title-derivation fields (world-creation gate only)
+      // Title-derivation fields (creation gates only); `name` is also the Google Doc's own title
       name?: string;
       tagline?: string;
     };
@@ -402,6 +408,8 @@ export async function submitDocument(
     if (event.type === 'text' && event.text) {
       summary += event.text;
       onText?.(event.text);
+    } else if (event.type === 'document' && event.name) {
+      documentName = event.name;
     } else if (event.type === 'extracting') {
       onExtracting?.();
     } else if (event.type === 'pass' && event.index != null && event.total != null && event.label) {
@@ -452,7 +460,7 @@ export async function submitDocument(
     }
   }
 
-  return { summary: summary.trim(), actions };
+  return { summary: summary.trim(), actions, documentName };
 }
 
 // ── Entity lookup for merge-on-apply ──────────────────────────────────────

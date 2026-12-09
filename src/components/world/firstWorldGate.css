@@ -82,6 +82,11 @@ textarea.fwg-inp { resize: vertical; min-height: 96px; line-height: 1.5; }
 .fwg-drop-glyph { font-size: var(--fs-h1); color: var(--ink-3); margin-bottom: 12px; }
 .fwg-drop-title { font-size: var(--fs-body); color: var(--ink); }
 .fwg-drop-sub { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: .05em; color: var(--ink-3); margin-top: 6px; }
+/* "or" between the dropzone and the Google Doc link */
+.fwg-or { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; font-family: var(--mono); font-size: var(--fs-label); color: var(--ink-3); }
+.fwg-or::before, .fwg-or::after { content: ''; flex: 1; height: 1px; background: var(--rule-soft); }
+.fwg-link-row { display: flex; gap: 10px; }
+.fwg-link-row .fwg-inp { flex: 1; min-width: 0; }
 .fwg-file-chip { display: flex; align-items: center; gap: 11px; padding: 12px 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); margin-bottom: 16px; }
 .fwg-file-chip-glyph { color: var(--sky); font-size: var(--fs-body); }
 .fwg-file-chip-name { flex: 1; font-size: var(--fs-md); color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

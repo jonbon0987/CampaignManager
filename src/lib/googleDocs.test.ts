@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { googleDocExportUrl, googleDocId } from './googleDocs';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { fetchGoogleDoc, googleDocExportUrl, googleDocId, googleDocTitle } from './googleDocs';
 import { parseGoogleDocsUrl } from './documentImport';
 
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd';
@@ -44,5 +44,55 @@ describe('parseGoogleDocsUrl', () => {
       kind: 'gdocs-url', payload: `https://docs.google.com/document/d/${ID}/edit`,
     });
     expect(() => parseGoogleDocsUrl(`https://docs.google.com.evil.example/document/d/${ID}`)).toThrow('That doesn\'t look like a Google Docs URL.');
+  });
+});
+
+describe('googleDocTitle', () => {
+  it('reads the title as written, not the stripped-down file name', () => {
+    expect(googleDocTitle(`attachment; filename="TheAmberWaste.txt"; filename*=UTF-8''The%20Amber%20Waste.txt`)).toBe('The Amber Waste');
+    expect(googleDocTitle(`attachment; filename*=UTF-8''Caf%C3%A9%20v1.2.txt; filename="Cafev1.2.txt"`)).toBe('Café v1.2');
+  });
+
+  it('is null when there is no title to read', () => {
+    expect(googleDocTitle(null)).toBeNull();
+    expect(googleDocTitle('attachment; filename="x.txt"')).toBeNull();
+    expect(googleDocTitle(`attachment; filename*=UTF-8''%E0%A4%A.txt`)).toBeNull();
+  });
+});
+
+describe('fetchGoogleDoc', () => {
+  const LINK = `https://docs.google.com/document/d/${ID}/edit?usp=sharing`;
+  const answer = (body: string, status: number, headers: Record<string, string>) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(body, { status, headers }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('returns the doc’s title and text', async () => {
+    const fetchMock = answer('Salt and bone.', 200, {
+      'content-type': 'text/plain; charset=utf-8',
+      'content-disposition': `attachment; filename="TheAmberWaste.txt"; filename*=UTF-8''The%20Amber%20Waste.txt`,
+    });
+    expect(await fetchGoogleDoc(LINK)).toEqual({ title: 'The Amber Waste', text: 'Salt and bone.' });
+    expect(fetchMock).toHaveBeenCalledWith(googleDocExportUrl(ID));
+  });
+
+  it('never reads a sign-in page as the doc', async () => {
+    answer('<html>Sign in</html>', 200, { 'content-type': 'text/html; charset=utf-8' });
+    await expect(fetchGoogleDoc(LINK)).rejects.toThrow('isn’t shared');
+  });
+
+  it('says what to do when Google turns the request down', async () => {
+    answer('', 401, {});
+    await expect(fetchGoogleDoc(LINK)).rejects.toThrow('Anyone with the link');
+    answer('', 404, {});
+    await expect(fetchGoogleDoc(LINK)).rejects.toThrow('couldn’t find that doc');
+  });
+
+  it('sends nothing for a link that isn’t a Google Doc', async () => {
+    const fetchMock = answer('', 200, {});
+    await expect(fetchGoogleDoc('https://evil.example/document/d/' + ID)).rejects.toThrow('doesn’t look like');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
