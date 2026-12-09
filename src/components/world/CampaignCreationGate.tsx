@@ -18,8 +18,8 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useWorld } from '../../context/WorldContext';
 import { getAIProvider } from '../../lib/aiProvider';
 import {
-  extractClientSide, submitDocument, entityMeta, importSizeError, MAX_IMPORT_LABEL,
-  passProgressText, READING_MESSAGE, EXTRACTING_MESSAGE, type ImportAction,
+  extractClientSide, submitDocument, entityMeta,
+  passProgressText, READING_MESSAGE, EXTRACTING_MESSAGE, type ImportAction, type ImportSource,
 } from '../../lib/documentImport';
 import {
   CAMPAIGN_TEMPLATES, templateCounts, seedCampaignHooks, seedCampaignEntities,
@@ -31,14 +31,14 @@ import { CharCounter } from '../ui/CharCounter';
 import './firstWorldGate.css';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
-import { isActivateKey } from '../../lib/activate';
+import { ImportDrop, ImportChip } from './ImportSource';
 
 type Route = 'menu' | 'scratch' | 'template' | 'import' | 'ai';
 
 const OPTIONS: { id: Route; glyph: string; color: string; title: string; desc: string }[] = [
   { id: 'scratch',  glyph: '✧',       color: 'var(--gold)',   title: 'Start from scratch',          desc: 'Name it and add a premise when you\'re ready.' },
   { id: 'template', glyph: '❧',       color: 'var(--moss)',   title: 'Use a template',              desc: 'Begin from a ready-made premise and a cast of threads.' },
-  { id: 'import',   glyph: '❦︎', color: 'var(--sky)',    title: 'Import from a document',      desc: 'Turn session notes or a pitch doc into a campaign.' },
+  { id: 'import',   glyph: '❦︎', color: 'var(--sky)',    title: 'Import from a document',      desc: 'Turn session notes or a pitch into a campaign, from a file or a Google Doc.' },
   { id: 'ai',       glyph: '✦',       color: 'var(--accent)', title: 'Generate with the Assistant', desc: 'Describe an idea and let it draft the premise.' },
 ];
 
@@ -276,11 +276,6 @@ function TemplatePanel({ onBack, onClose }: PanelProps) {
 }
 
 /* ── Path 3: import a document ───────────────────────────────────────────── */
-function prettySize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 function nameFromFilename(filename: string): string {
   const stem = filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
   return stem.replace(/\b\w/g, c => c.toUpperCase());
@@ -294,17 +289,16 @@ function ImportPanel({ onBack, onClose }: PanelProps) {
   const [stage, setStage] = useState<'drop' | 'staged' | 'reading' | 'ready'>('drop');
   const [name, setName] = useState('');
   const [premise, setPremise] = useState('');
-  // Held from the moment a file is picked until reset() — staging (choosing a
-  // file) is decoupled from starting the parse, so this survives staged →
+  // Held from the moment a document is picked until reset() — staging (choosing
+  // it) is decoupled from starting the parse, so this survives staged →
   // reading → ready untouched; only startImport() and reset() ever branch on it.
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [source, setSource] = useState<ImportSource | null>(null);
+  const [docName, setDocName] = useState(''); // a Google Doc's own title, once it's been read
   const [actions, setActions] = useState<ImportAction[]>([]);
   const [progress, setProgress] = useState(READING_MESSAGE);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [dragging, setDragging] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -313,19 +307,16 @@ function ImportPanel({ onBack, onClose }: PanelProps) {
   const seedSummary = summarizeSeedActions(actions);
   const seedTotal = seedSummary.reduce((n, s) => n + s.count, 0);
 
-  /** Pick or drop a file — just stages it for review, doesn't parse it yet. */
-  const stageFile = (f: File) => {
-    const sizeError = importSizeError(f);
-    if (sizeError) { setErr(sizeError); return; } // reject up front — stay on the drop screen
+  /** A document was picked — just stages it for review, doesn't parse it yet. */
+  const stageSource = (picked: ImportSource) => {
     setErr('');
-    setPendingFile(f);
+    setSource(picked);
     setStage('staged');
   };
 
-  /** DM clicked "Start import" — actually reads and parses the staged file. */
+  /** DM clicked "Start import" — actually reads and parses the staged document. */
   const startImport = async () => {
-    if (!pendingFile) return;
-    const f = pendingFile;
+    if (!source) return;
     setErr('');
     setProgress(READING_MESSAGE);
     setWarnings([]);
@@ -338,8 +329,8 @@ function ImportPanel({ onBack, onClose }: PanelProps) {
     // `tagline` field carries the premise.
     let titleReceived = false;
     try {
-      const input = await extractClientSide(f);
-      const { summary, actions: parsed } = await submitDocument(
+      const input = source instanceof File ? await extractClientSide(source) : source;
+      const { summary, actions: parsed, documentName } = await submitDocument(
         input, NEW_CAMPAIGN_CONTEXT, undefined,
         undefined,                                    // onText
         () => setProgress(EXTRACTING_MESSAGE),        // onExtracting
@@ -350,15 +341,16 @@ function ImportPanel({ onBack, onClose }: PanelProps) {
         w => setWarnings(prev => [...prev, `${w.label}: ${w.message}`]),        // onWarning
       );
       setActions(parsed);
+      setDocName(documentName ?? '');
       if (!titleReceived) {
-        setName(nameFromFilename(f.name));
+        setName(source instanceof File ? nameFromFilename(source.name) : documentName ?? '');
         setPremise(premiseFromSummary(summary));
       }
       setStage('ready');
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return;
       setErr(errMsg(e));
-      setStage('staged'); // keep the staged file — let the DM retry without re-picking
+      setStage('staged'); // keep the staged document — let the DM retry without re-picking
     }
   };
 
@@ -375,7 +367,7 @@ function ImportPanel({ onBack, onClose }: PanelProps) {
 
   const reset = () => {
     abortRef.current?.abort();
-    setStage('drop'); setPendingFile(null); setName(''); setPremise(''); setActions([]);
+    setStage('drop'); setSource(null); setDocName(''); setName(''); setPremise(''); setActions([]);
     setProgress(READING_MESSAGE); setWarnings([]); setErr('');
   };
 
@@ -385,68 +377,32 @@ function ImportPanel({ onBack, onClose }: PanelProps) {
       <h2 className="fwg-h">Import from a document</h2>
       <p className="fwg-psub">Bring in session notes or a pitch doc. We’ll read it, pull out a premise, and stage any plot threads for review.</p>
 
-      <input ref={fileRef} type="file" accept=".pdf,.docx,.md,.txt" hidden
-        onChange={e => { const f = e.target.files?.[0]; if (f) stageFile(f); e.target.value = ''; }} />
-
-      {stage === 'drop' && (
-        <>
-          <div
-            className={'fwg-drop' + (dragging ? ' is-drag' : '')}
-            role="button"
-            tabIndex={0}
-            onClick={() => fileRef.current?.click()}
-            onKeyDown={e => { if (isActivateKey(e)) fileRef.current?.click(); }}
-            onDragOver={e => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={e => {
-              e.preventDefault(); setDragging(false);
-              const f = e.dataTransfer.files?.[0]; if (f) stageFile(f);
-            }}
-          >
-            <div className="fwg-drop-glyph" aria-hidden="true">❦{'︎'}</div>
-            <div className="fwg-drop-title">Drop a file here, or <span style={{ color: 'var(--gold)' }}>browse</span></div>
-            <div className="fwg-drop-sub">PDF · DOCX · MARKDOWN · TXT · MAX {MAX_IMPORT_LABEL}</div>
-          </div>
-          {err && <div className="fwg-error">{err}</div>}
-        </>
-      )}
+      {stage === 'drop' && <ImportDrop onPick={stageSource} />}
 
       {stage === 'staged' && (
         <div className="fwg-fade">
-          <div className="fwg-file-chip">
-            <span className="fwg-file-chip-glyph" aria-hidden="true">❦{'︎'}</span>
-            <span className="fwg-file-chip-name">{pendingFile?.name}</span>
-            {pendingFile && <span className="fwg-file-chip-size">{prettySize(pendingFile.size)}</span>}
-          </div>
+          {source && <ImportChip source={source} />}
           <p className="fwg-hint" style={{ margin: '10px 0 0' }}>
             Ready when you are — nothing's created yet. We'll read it, draft a premise, and stage anything it describes for your review.
           </p>
           {err && <div className="fwg-error">{err}</div>}
           <div className="fwg-btn-row">
             <Button variant="primary" size="lg" onClick={startImport}>Start import</Button>
-            <Button variant="secondary" size="lg" onClick={reset}>Choose a different file</Button>
+            <Button variant="secondary" size="lg" onClick={reset}>Choose a different document</Button>
           </div>
         </div>
       )}
 
       {stage === 'reading' && (
         <div>
-          <div className="fwg-file-chip">
-            <span className="fwg-file-chip-glyph" aria-hidden="true">❦{'︎'}</span>
-            <span className="fwg-file-chip-name">{pendingFile?.name}</span>
-            {pendingFile && <span className="fwg-file-chip-size">{prettySize(pendingFile.size)}</span>}
-          </div>
+          {source && <ImportChip source={source} />}
           <div className="fwg-working" aria-live="polite"><span className="fwg-spinner" aria-hidden="true" />{progress}</div>
         </div>
       )}
 
       {stage === 'ready' && (
         <div className="fwg-fade">
-          <div className="fwg-file-chip">
-            <span className="fwg-file-chip-glyph" aria-hidden="true">❦{'︎'}</span>
-            <span className="fwg-file-chip-name">{pendingFile?.name}</span>
-            <span className="fwg-file-chip-read">✓ read</span>
-          </div>
+          {source && <ImportChip source={source} title={docName} read />}
           <p className="fwg-hint" style={{ margin: '0 0 12px' }}>
             We drafted a premise{seedTotal > 0 ? `, plus ${seedTotal} ${seedTotal === 1 ? 'entry' : 'entries'} to seed` : ''}. Edit anything before creating.
           </p>
@@ -483,7 +439,7 @@ function ImportPanel({ onBack, onClose }: PanelProps) {
             <Button variant="primary" size="lg" disabled={!name.trim() || busy} onClick={create}>
               {busy ? 'Creating…' : 'Create campaign'}
             </Button>
-            <Button variant="secondary" size="lg" onClick={reset} disabled={busy}>Choose another file</Button>
+            <Button variant="secondary" size="lg" onClick={reset} disabled={busy}>Choose another document</Button>
           </div>
         </div>
       )}

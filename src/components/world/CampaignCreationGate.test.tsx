@@ -143,14 +143,14 @@ describe('CampaignCreationGate', () => {
       expect(extractClientSide).not.toHaveBeenCalled();
     });
 
-    it('"Choose a different file" from the staged screen discards it without ever parsing', async () => {
+    it('"Choose a different document" from the staged screen discards it without ever parsing', async () => {
       const { container } = render(<CampaignCreationGate onClose={vi.fn()} />);
       fireEvent.click(screen.getByText('Import from a document'));
 
       stageAFile(container);
       expect(await screen.findByText('notes.txt')).toBeTruthy();
 
-      fireEvent.click(screen.getByText('Choose a different file'));
+      fireEvent.click(screen.getByText('Choose a different document'));
       expect(screen.getByText(/Drop a file here/)).toBeTruthy();
       expect(submitDocument).not.toHaveBeenCalled();
     });
@@ -187,6 +187,56 @@ describe('CampaignCreationGate', () => {
       expect((screen.getByDisplayValue('The Sundering Pact') as HTMLInputElement).value).toBe('The Sundering Pact');
       expect((screen.getByDisplayValue('Two rival houses hire the party for the same heist.') as HTMLTextAreaElement).value)
         .toBe('Two rival houses hire the party for the same heist.');
+    });
+
+    describe('from a Google Doc', () => {
+      const LINK = 'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit?usp=sharing';
+      const openImport = () => {
+        render(<CampaignCreationGate onClose={vi.fn()} />);
+        fireEvent.click(screen.getByText('Import from a document'));
+      };
+      const attach = (link: string) => {
+        fireEvent.change(screen.getByLabelText('Google Doc link'), { target: { value: link } });
+        fireEvent.click(screen.getByRole('button', { name: 'Attach' }));
+      };
+
+      it('stages the link without reading it, then sends it as a Google Doc', async () => {
+        submitDocument.mockResolvedValue({ summary: 'A parsed summary.', actions: [], documentName: 'The Salt Road' });
+        openImport();
+        attach(`  ${LINK}  `);
+
+        expect(screen.getByText('Google Doc')).toBeTruthy();
+        expect(submitDocument).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Start import' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Create campaign' })).toBeTruthy());
+        expect(extractClientSide).not.toHaveBeenCalled();
+        expect(submitDocument.mock.calls[0][0]).toEqual({ kind: 'gdocs-url', payload: LINK });
+        expect(submitDocument.mock.calls[0][8]).toBe('campaign');
+
+        // The doc's own title names the chip, and the campaign when nothing better was drawn from the text.
+        expect(screen.getByText('The Salt Road')).toBeTruthy();
+        expect(screen.getByDisplayValue('The Salt Road')).toBeTruthy();
+      });
+
+      it('turns down a link that isn’t a Google Doc and stays put', () => {
+        openImport();
+        attach('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit');
+        expect(screen.getByRole('alert').textContent).toMatch(/doesn't look like a Google Docs URL/);
+        expect(screen.queryByRole('button', { name: 'Start import' })).toBeNull();
+      });
+
+      it('keeps the link when the doc can’t be read, so it can be retried after sharing', async () => {
+        submitDocument.mockRejectedValueOnce(new Error('That Google Doc isn’t shared, so we can’t read it.'));
+        openImport();
+        attach(LINK);
+        fireEvent.click(screen.getByRole('button', { name: 'Start import' }));
+        expect(await screen.findByText(/isn’t shared/)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Start import' }));
+        await waitFor(() => expect(submitDocument).toHaveBeenCalledTimes(2));
+        expect(await screen.findByRole('button', { name: 'Create campaign' })).toBeTruthy();
+      });
     });
   });
 });

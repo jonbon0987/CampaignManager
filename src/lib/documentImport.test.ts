@@ -110,6 +110,26 @@ describe('submitDocument — title event', () => {
     vi.unstubAllGlobals();
   });
 
+  it('returns a Google Doc’s own title when the server sends one', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(sseResponse([
+      { type: 'document', name: 'The Amber Waste' },
+      { type: 'text', text: 'A summary.' },
+      { type: 'done', count: 0 },
+    ]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const onTitle = vi.fn();
+    const result = await submitDocument(
+      { kind: 'gdocs-url', payload: 'https://docs.google.com/document/d/1AbCdEfGhIjKl/edit' }, 'context', undefined,
+      undefined, undefined, undefined, undefined, undefined, 'world',
+      true, onTitle,
+    );
+
+    expect(result.documentName).toBe('The Amber Waste');
+    expect(onTitle).not.toHaveBeenCalled(); // the doc's title isn't the derived world name
+    vi.unstubAllGlobals();
+  });
+
   it('never calls onTitle when the server sends no title event', async () => {
     const fetchMock = vi.fn().mockResolvedValue(sseResponse([
       { type: 'text', text: 'A summary.' },

@@ -5,7 +5,7 @@ import mammoth from 'mammoth';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { resolveProvider, streamSummary, structuredExtract, generateText, friendlyError, type AIProvider } from './_ai.js';
 import { requireAuth } from './_auth.js';
-import { googleDocExportUrl, googleDocId } from '../src/lib/googleDocs.js';
+import { fetchGoogleDoc } from '../src/lib/googleDocs.js';
 
 type RequestBody = {
   kind: 'text' | 'docx' | 'pdf' | 'gdocs-url';
@@ -431,21 +431,6 @@ async function deriveTitle(provider: AIProvider, userContentText: string, scope:
   }
 }
 
-async function fetchGoogleDocAsText(url: string): Promise<string> {
-  // Only the checked document id comes from the link; the request is always to Google.
-  const id = googleDocId(url);
-  if (!id) {
-    throw new Error('That doesn’t look like a Google Docs link.');
-  }
-  const res = await fetch(googleDocExportUrl(id));
-  if (!res.ok) {
-    throw new Error(
-      `Couldn't fetch that Google Doc (HTTP ${res.status}). Make sure it's shared publicly ("Anyone with the link") or paste the text directly.`
-    );
-  }
-  return await res.text();
-}
-
 // ── Run a single extraction pass (provider-aware) ──────────────────────────
 
 async function runExtractionPass(
@@ -609,20 +594,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         break;
       }
       case 'gdocs-url': {
-        let text: string;
+        let doc: Awaited<ReturnType<typeof fetchGoogleDoc>>;
         try {
-          text = await fetchGoogleDocAsText(body.payload);
+          doc = await fetchGoogleDoc(body.payload);
         } catch (err) {
           send({ type: 'error', message: err instanceof Error ? err.message : 'Failed to fetch Google Doc' });
           res.end();
           return;
         }
-        if (!text.trim()) {
+        if (!doc.text.trim()) {
           send({ type: 'error', message: 'The Google Doc appears to be empty.' });
           res.end();
           return;
         }
-        userContentText = `Document (Google Docs): ${body.payload}\n\n${text}`;
+        // A link has no filename, so tell the client what the doc is called.
+        if (doc.title) send({ type: 'document', name: doc.title });
+        userContentText = `Document (Google Docs): ${doc.title ?? body.payload}\n\n${doc.text}`;
         break;
       }
       default:
