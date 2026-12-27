@@ -713,7 +713,7 @@ input:focus, textarea:focus, select:focus {
 button.cm-tree-caret.is-btn:hover { color: var(--ink); }
 .cm-tree-glyph { font-size: var(--fs-md); flex-shrink: 0; }
 .cm-tree-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   font-family: var(--serif);
   font-size: var(--fs-md);
@@ -728,7 +728,13 @@ button.cm-tree-caret.is-btn:hover { color: var(--ink); }
   letter-spacing: .05em;
   text-transform: uppercase;
   color: var(--ink-3);
-  flex-shrink: 0;
+  /* Free text, so it can be long: it only gets the room the name leaves. */
+  flex: 1 1 0;
+  text-align: right;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cm-tree-legend {
   display: flex;

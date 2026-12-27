@@ -152,8 +152,8 @@ export default function Locations({ openId, onOpenConsumed, onImportFromWorld }:
           <span className="cm-tree-glyph" style={{ color: origin === 'imported' ? 'var(--gold)' : 'var(--orange)' }}>
             {glyphFor(loc.location_type)}
           </span>
-          <span className="cm-tree-name">{loc.name || 'Unnamed Location'}</span>
-          <span className="cm-tree-type">{formatType(loc.location_type)}</span>
+          <span className="cm-tree-name" title={loc.name || undefined}>{loc.name || 'Unnamed Location'}</span>
+          <span className="cm-tree-type" title={formatType(loc.location_type)}>{formatType(loc.location_type)}</span>
         </div>
         {isOpen && kids.map(k => renderNode(k, depth + 1))}
       </div>
