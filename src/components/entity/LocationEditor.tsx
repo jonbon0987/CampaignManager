@@ -23,7 +23,7 @@ import { ReadAloudField } from '../ui/ReadAloudBlock';
 import { useOptionalSections } from './useOptionalSections';
 import { AddSections } from './AddSections';
 import type { EntityCanon, EntityScope } from './types';
-import type { Json, Location } from '../../lib/database.types';
+import type { Json, Location, NPC } from '../../lib/database.types';
 import { Input, Select } from '../ui/Input';
 
 export type LocationFields = Pick<Location,
@@ -40,32 +40,35 @@ const STATUSES = ['active', 'destroyed', 'unknown', 'compromised'] as const;
 const formatType = (t: string) => t.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/\bHq\b/, 'HQ');
 const isEmpty = (v: string | null | undefined) => !v?.trim();
 
-/** Ids that can't hold `id`: itself and everything inside it (that would make a loop). */
+/** The place itself and everything inside it, at any depth. */
 function insideOf(id: string, all: Pick<Location, 'id' | 'parent_id'>[]): Set<string> {
-  const bad = new Set<string>([id]);
+  const inside = new Set<string>([id]);
   let added = true;
   while (added) {
     added = false;
     for (const l of all) {
-      if (l.parent_id && bad.has(l.parent_id) && !bad.has(l.id)) { bad.add(l.id); added = true; }
+      if (l.parent_id && inside.has(l.parent_id) && !inside.has(l.id)) { inside.add(l.id); added = true; }
     }
   }
-  return bad;
+  return inside;
 }
 
 type Optional = 'map' | 'read' | 'history' | 'notes';
 const OPTIONAL_LABEL: Record<Optional, string> = { map: 'Map', read: 'Read aloud', history: 'History', notes: 'DM notes' };
 
-export function LocationEditor({ location, scope, allLocations, save, remove, onDeleted, onOpenLocation, canon }: {
+export function LocationEditor({ location, scope, allLocations, npcs, save, remove, onDeleted, onOpenLocation, onOpenNPC, canon }: {
   location: Location;
   scope: EntityScope;
   /** Places in the same scope, to pick what this one is within. */
   allLocations: Location[];
+  /** NPCs in the same scope, to list who is found here. */
+  npcs: Pick<NPC, 'id' | 'name' | 'role' | 'status' | 'location_id'>[];
   save: (fields: LocationFields) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
   onDeleted?: () => void;
   /** Opens another place, from a pin on this one's map. */
   onOpenLocation?: (id: string) => void;
+  onOpenNPC?: (id: string) => void;
   canon?: EntityCanon<LocationFields>;
 }) {
   const confirm = useConfirm();
@@ -83,8 +86,21 @@ export function LocationEditor({ location, scope, allLocations, save, remove, on
   // A picture the assistant put on this record shows here, and isn't saved over.
   useOutsideValue(location.map_path, v => set('map_path', v));
 
-  const forbidden = useMemo(() => insideOf(location.id, allLocations), [location.id, allLocations]);
-  const parentOptions = allLocations.filter(l => !forbidden.has(l.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const inside = useMemo(() => insideOf(location.id, allLocations), [location.id, allLocations]);
+  // Putting a place within itself or something inside it would make a loop.
+  const parentOptions = allLocations.filter(l => !inside.has(l.id)).sort((a, b) => a.name.localeCompare(b.name));
+  // Who is found here: the NPCs linked to this place first, then those in places inside it.
+  const people = useMemo(() => {
+    const placeName = new Map(allLocations.map(l => [l.id, l.name || 'Unnamed']));
+    return npcs
+      .filter(n => n.location_id && inside.has(n.location_id))
+      .sort((a, b) => Number(b.location_id === location.id) - Number(a.location_id === location.id) || a.name.localeCompare(b.name))
+      .map(n => ({
+        id: n.id,
+        name: n.name || 'Unnamed NPC',
+        detail: [n.role, n.location_id !== location.id ? `at ${placeName.get(n.location_id!)}` : null, n.status === 'deceased' ? 'deceased' : null].filter(Boolean).join(' · '),
+      }));
+  }, [npcs, inside, allLocations, location.id]);
   // What a pin can mark: the places inside this one first, then the rest.
   const pinPlaces = useMemo(() => allLocations
     .filter(l => l.id !== location.id && l.name)
@@ -154,6 +170,24 @@ export function LocationEditor({ location, scope, allLocations, save, remove, on
         </div>
 
         </fieldset>
+
+        {/* Outside the lock: opening an NPC changes nothing here. */}
+        <div className="as-fl">
+          <span className="as-ll">NPCs here</span>
+          {people.length === 0 ? (
+            <p className="as-empty-note">No NPCs are linked to this place yet. Set it from an NPC’s Found at.</p>
+          ) : (
+            <div className="cm-chip-list">
+              {people.map(p => (
+                // eslint-disable-next-line no-restricted-syntax -- a chip, styled by .cm-chip
+                <button key={p.id} type="button" className="cm-chip" onClick={() => onOpenNPC?.(p.id)} disabled={!onOpenNPC}>
+                  <span className="cm-chip-glyph" aria-hidden>❦</span>{p.name}{' '}
+                  {p.detail && <span className="cm-chip-detail">{p.detail}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Outside the lock: an imported map's pins still open their places. */}
         {sections.shown('map') && (

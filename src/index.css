@@ -1135,6 +1135,7 @@ button.cm-tree-caret.is-btn:hover { color: var(--ink); }
 }
 .cm-chip:hover { border-color: var(--gold); }
 .cm-chip-glyph { color: var(--gold); font-size: var(--fs-xs); }
+.cm-chip-detail { color: var(--ink-3); font-size: var(--fs-xs); }
 
 /* ═══ Section Heading ═══ */
 .cm-section {

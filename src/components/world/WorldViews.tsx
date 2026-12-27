@@ -289,7 +289,7 @@ const LOC_GLYPH: Record<string, string> = {
 const glyphForType = (t: string | null) => LOC_GLYPH[t ?? 'other'] ?? '✦';
 
 export function WorldLocationsView() {
-  const { locations, selected, setSelected, createLocation, upsertWorldLocation, deleteWorldLocation } = useWorld();
+  const { locations, npcs, selected, setSelected, setWorldTab, createLocation, upsertWorldLocation, deleteWorldLocation } = useWorld();
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -390,9 +390,11 @@ export function WorldLocationsView() {
           location={sel.row}
           scope="world"
           allLocations={locations.flatMap(l => (l.row ? [l.row] : []))}
+          npcs={npcs.flatMap(n => (n.row ? [n.row] : []))}
           save={fields => upsertWorldLocation({ id: sel.id, ...fields })}
           remove={deleteWorldLocation}
           onOpenLocation={id => setSelected('locations', id)}
+          onOpenNPC={id => { setWorldTab('npcs'); setSelected('npcs', id); }}
         />
       ) : <EmptyDetail noun="place" />}
     />

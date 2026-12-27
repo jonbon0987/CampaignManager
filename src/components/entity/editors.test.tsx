@@ -192,9 +192,30 @@ describe('PCEditor', () => {
 describe('LocationEditor', () => {
   it('won’t put a place inside itself or anything within it', () => {
     const all = [place('Coast'), place('Port', 'Coast'), place('Docks', 'Port'), place('Inland')];
-    render(<LocationEditor location={all[1]} scope="world" allLocations={all} save={vi.fn()} remove={vi.fn()} />);
+    render(<LocationEditor location={all[1]} scope="world" allLocations={all} npcs={[]} save={vi.fn()} remove={vi.fn()} />);
     const options = [...(screen.getByLabelText('Within') as HTMLSelectElement).options].map(o => o.textContent);
     expect(options).toEqual(['— Top level —', 'Coast', 'Inland']);
+  });
+
+  it('lists the NPCs found here and in the places inside it, and opens them', () => {
+    const all = [place('Coast'), place('Port', 'Coast'), place('Docks', 'Port'), place('Inland')];
+    const npcs = [
+      npc({ id: 'a', name: 'Abel', role: null, location_id: 'Docks', status: 'deceased' }),
+      npc({ id: 'b', name: 'Brenna', location_id: 'Port' }),
+      npc({ id: 'c', name: 'Corin', location_id: 'Coast' }),
+      npc({ id: 'd', name: 'Dara' }),
+    ];
+    const onOpenNPC = vi.fn();
+    render(<LocationEditor location={all[1]} scope="world" allLocations={all} npcs={npcs} onOpenNPC={onOpenNPC} save={vi.fn()} remove={vi.fn()} />);
+    const chips = [...document.querySelectorAll('.cm-chip')].map(c => c.textContent);
+    expect(chips).toEqual(['❦Brenna Harbormaster', '❦Abel at Docks · deceased']);
+    fireEvent.click(screen.getByRole('button', { name: /Brenna/ }));
+    expect(onOpenNPC).toHaveBeenCalledWith('b');
+  });
+
+  it('says how to link someone when no NPC is found here', () => {
+    render(<LocationEditor location={place('Port')} scope="world" allLocations={[]} npcs={[npc()]} save={vi.fn()} remove={vi.fn()} />);
+    expect(screen.getByText(/No NPCs are linked to this place yet/)).toBeTruthy();
   });
 });
 
@@ -301,7 +322,7 @@ describe('the player page switch', () => {
   it('stays out of world canon', () => {
     render(
       <PlayerSharesContext.Provider value={shares()}>
-        <LocationEditor location={place('Duskward')} scope="world" allLocations={[]} save={vi.fn()} remove={vi.fn()} />
+        <LocationEditor location={place('Duskward')} scope="world" allLocations={[]} npcs={[]} save={vi.fn()} remove={vi.fn()} />
       </PlayerSharesContext.Provider>,
     );
     expect(screen.queryByRole('button', { name: 'Hidden from players' })).toBeNull();
