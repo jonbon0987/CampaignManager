@@ -101,14 +101,14 @@ export function SpellsEditor({ value, onChange, idBase, edition }: {
 
       <div className="ss-list">
         {sc.spells.length > 0 ? (
-          <div className="ss-head" aria-hidden>
+          <div className="ss-spell-head" aria-hidden>
             <span>Spell</span><span>Level</span><span title="Times it can be cast before a long rest. Leave blank for at will, or to cast it from slots.">Uses</span><span />
           </div>
         ) : (
           <p className="ss-empty">No spells yet. Add cantrips and spells, with how many times each can be cast.</p>
         )}
         {sc.spells.map((s, i) => (
-          <div key={s.id} className="ss-row">
+          <div key={s.id} className="ss-spell-row">
             <Input look="inline" value={s.name} placeholder="e.g. Fireball" maxLength={120} aria-label={`Spell ${i + 1} name`}
               autoFocus={i === sc.spells.length - 1 && !s.name}
               onChange={e => setSpell(s.id, { name: e.target.value })} />

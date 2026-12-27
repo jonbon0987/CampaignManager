@@ -65,13 +65,13 @@
 .ss-slot .as-input { text-align: center; padding-left: 2px; padding-right: 2px; }
 .ss-slot-label { font-family: var(--mono); font-size: var(--fs-micro); color: var(--ink-3); }
 .ss-list { display: flex; flex-direction: column; gap: 6px; }
-.ss-head, .ss-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 76px 28px; gap: 8px; align-items: center; }
-.ss-head { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
-.ss-row .as-input, .ss-row .as-select { width: 100%; }
+.ss-spell-head, .ss-spell-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 76px 28px; gap: 8px; align-items: center; }
+.ss-spell-head { font-family: var(--mono); font-size: var(--fs-micro); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.ss-spell-row .as-input, .ss-spell-row .as-select { width: 100%; }
 .ss-empty { font-family: var(--serif); font-size: var(--fs-sm); color: var(--ink-3); font-style: italic; margin: 0; }
 .ss-hint { font-family: var(--serif); font-size: var(--fs-sm); color: var(--ink-3); margin: -12px 0 16px; }
 @media (max-width: 560px) {
   .ss-casting { grid-template-columns: 1fr 1fr; }
   .ss-slots { grid-template-columns: repeat(5, minmax(36px, 1fr)); }
-  .ss-head, .ss-row { grid-template-columns: minmax(0, 1fr) 92px 64px 28px; }
+  .ss-spell-head, .ss-spell-row { grid-template-columns: minmax(0, 1fr) 92px 64px 28px; }
 }
