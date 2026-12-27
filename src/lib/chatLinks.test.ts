@@ -19,6 +19,11 @@ describe('googleLinksIn', () => {
     expect(googleLinksIn(`See (${link('a')}), and [notes](${link('b')}).`)).toEqual([link('a'), link('b')]);
     expect(googleLinksIn(`docs.google.com/document/d/${id('a')}.`)).toEqual([`https://docs.google.com/document/d/${id('a')}`]);
   });
+  it('stays quick on a link with a very long run of punctuation', () => {
+    const start = performance.now();
+    expect(googleLinksIn(`docs.google.com/${'!'.repeat(200_000)}a`)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
   it('leaves other links alone', () => {
     expect(googleLinksIn('https://example.com/a and docs.google.com')).toEqual([]);
   });

@@ -15,7 +15,10 @@ const GOOGLE_LINK = /(?:https?:\/\/)?\b(?:docs|drive|sheets|slides)\.google\.com
 /** The Google links in a message, as full URLs, without the punctuation around them. */
 export function googleLinksIn(text: string): string[] {
   const links = (text.match(GOOGLE_LINK) ?? []).map(raw => {
-    const link = raw.replace(/[.,;:!?*]+$/, '');
+    // Walked back by hand: a regex anchored to the end is slow on long runs of punctuation.
+    let end = raw.length;
+    while (end > 0 && '.,;:!?*'.includes(raw[end - 1])) end--;
+    const link = raw.slice(0, end);
     return /^https?:\/\//i.test(link) ? link : `https://${link}`;
   });
   return [...new Set(links)];
