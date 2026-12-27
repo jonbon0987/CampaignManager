@@ -32,7 +32,7 @@
     "fix-webm-duration": "1.0.6",
     "groq-sdk": "^1.5.0",
     "lucide-react": "^1.7.0",
-    "mammoth": "^1.12.0",
+    "mammoth": "^1.12.3",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
     "micromark-extension-gfm": "^3.0.0",
