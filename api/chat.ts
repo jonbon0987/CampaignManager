@@ -1,6 +1,11 @@
 import { resolveProvider, streamChat, friendlyError } from './_ai.js';
 import { requireAuth } from './_auth.js';
+import { withLinkedDocs } from '../src/lib/chatLinks.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+// Room for linked Google Docs, in characters. Groq's free tier takes far less per request.
+const LINKED_DOC_CHARS = 200_000;
+const LINKED_DOC_CHARS_GROQ = 16_000;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -30,10 +35,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Connection', 'keep-alive');
 
   try {
+    const linked = await withLinkedDocs(messages, system, provider === 'groq' ? LINKED_DOC_CHARS_GROQ : LINKED_DOC_CHARS);
     await streamChat({
       provider,
-      messages,
-      system,
+      messages: linked.messages,
+      system: linked.system,
       onText(text) {
         res.write(`data: ${JSON.stringify({ type: 'text', text })}\n\n`);
       },

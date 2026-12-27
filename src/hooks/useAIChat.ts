@@ -545,9 +545,9 @@ export function useAIChat(backend: AssistantBackend) {
     const filename = docInput.kind === 'gdocs-url'
       ? 'Google Doc'
       : (docInput.filename ?? 'document');
-    const userContent = userInstructions
-      ? `Attached ${filename}\n${userInstructions}`
-      : `Attached ${filename}`;
+    // A Google Doc keeps its link in the message, so the chat can read it again for follow-ups.
+    const attached = docInput.kind === 'gdocs-url' ? `Attached ${filename}: ${docInput.payload}` : `Attached ${filename}`;
+    const userContent = userInstructions ? `${attached}\n${userInstructions}` : attached;
     const userMsg: ChatMessage = { role: 'user', content: userContent };
 
     setMessages(prev => {

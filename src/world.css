@@ -726,7 +726,7 @@
 .msg-bubble {
   max-width: 88%; padding: 10px 14px; font-size: var(--fs-md); line-height: 1.6;
   border-radius: 12px 12px 2px 12px; background: var(--paper-3); color: var(--ink);
-  white-space: pre-wrap; text-wrap: pretty;
+  white-space: pre-wrap; text-wrap: pretty; overflow-wrap: anywhere;
 }
 .msg.ai .msg-bubble { border-radius: 2px 12px 12px 12px; background: transparent; padding: 0; max-width: 100%; }
 

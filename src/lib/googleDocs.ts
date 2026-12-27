@@ -1,4 +1,4 @@
-// Google Docs links, for the document import. The server fetches a doc's text
+// Google Docs links, for the document import and the assistant's chat. The server fetches a doc's text
 // export from Google, so it takes only the document id from the link the DM
 // pastes, checks it, and builds the request itself: the request goes to
 // docs.google.com, for that one document, and nowhere else.
