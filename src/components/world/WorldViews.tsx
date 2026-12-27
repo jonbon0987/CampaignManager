@@ -361,8 +361,8 @@ export function WorldLocationsView() {
             <span className="cm-tree-caret" />
           )}
           <span className="cm-tree-glyph" style={{ color: 'var(--gold)' }}>{glyphForType(l.type)}</span>
-          <span className="cm-tree-name">{l.name || 'Unnamed Location'}</span>
-          <span className="cm-tree-type">{formatType(l.type)}</span>
+          <span className="cm-tree-name" title={l.name || undefined}>{l.name || 'Unnamed Location'}</span>
+          <span className="cm-tree-type" title={formatType(l.type)}>{formatType(l.type)}</span>
         </div>
         {isOpen && kids.map(k => renderNode(k, depth + 1))}
       </div>
