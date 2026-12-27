@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { firstNamed } from '../../lib/firstNamed';
-import { useReportRecord } from '../../context/NavigationContext';
+import { useOpenRecord, useReportRecord } from '../../context/NavigationContext';
 import { useCampaign } from '../../context/CampaignContext';
 import { useWorld } from '../../context/WorldContext';
 import { ListDetail, EmptyDetail } from '../ui/ListDetail';
@@ -24,10 +24,12 @@ function formatType(t: string | null) {
 
 export default function Locations({ openId, onOpenConsumed, onImportFromWorld }: { openId?: string | null; onOpenConsumed?: () => void; onImportFromWorld?: () => void } = {}) {
   const {
-    locations, linkedLocationIds,
+    locations, linkedLocationIds, npcs,
     upsertLocation, deleteLocation, linkLocationToCampaign, unlinkLocationFromCampaign,
   } = useCampaign();
   const { activeWorldId, backToWorld, setWorldTab, setSelected: setWorldSelected } = useWorld();
+
+  const openRecord = useOpenRecord();
 
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -195,11 +197,13 @@ export default function Locations({ openId, onOpenConsumed, onImportFromWorld }:
             location={selected}
             scope="campaign"
             allLocations={locations}
+            npcs={npcs}
             save={fields => upsertLocation({ id: selected.id, ...fields, world_id: selected.world_id } as Parameters<typeof upsertLocation>[0],
               originOf(selected.id) === 'imported' ? 'global' : 'campaign')}
             remove={deleteLocation}
             onDeleted={() => setSelectedId(null)}
             onOpenLocation={setSelectedId}
+            onOpenNPC={id => openRecord('cast', id)}
             canon={{
               origin: originOf(selected.id),
               onOpenInCanon: () => openInCanon(selected.id),
