@@ -3,6 +3,7 @@ import { firstNamed } from '../../lib/firstNamed';
 import { useOpenRecord, useReportRecord } from '../../context/NavigationContext';
 import { useCampaign } from '../../context/CampaignContext';
 import { useWorld } from '../../context/WorldContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { ListDetail, EmptyDetail } from '../ui/ListDetail';
 import type { Origin } from '../ui/OriginBand';
 import { pushRecent } from '../../lib/recent';
@@ -24,12 +25,13 @@ function formatType(t: string | null) {
 
 export default function Locations({ openId, onOpenConsumed, onImportFromWorld }: { openId?: string | null; onOpenConsumed?: () => void; onImportFromWorld?: () => void } = {}) {
   const {
-    locations, linkedLocationIds, npcs,
+    locations, linkedLocationIds, npcs, linkedNPCIds, upsertNPC, setNPCLocation,
     upsertLocation, deleteLocation, linkLocationToCampaign, unlinkLocationFromCampaign,
   } = useCampaign();
   const { activeWorldId, backToWorld, setWorldTab, setSelected: setWorldSelected } = useWorld();
 
   const openRecord = useOpenRecord();
+  const confirm = useConfirm();
 
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -104,6 +106,27 @@ export default function Locations({ openId, onOpenConsumed, onImportFromWorld }:
   const publish = async (loc: Location, fields: LocationFields) => {
     await upsertLocation({ id: loc.id, ...fields, world_id: activeWorldId || loc.world_id || null } as Parameters<typeof upsertLocation>[0], 'global');
     await linkLocationToCampaign(loc.id);
+  };
+
+  // A canon NPC has one place, shared by every campaign, so moving them asks first.
+  const placeNPC = async (npcId: string, locationId: string | null) => {
+    if (linkedNPCIds.includes(npcId)) {
+      const name = npcs.find(n => n.id === npcId)?.name || 'This NPC';
+      const hidden = locationId && originOf(locationId) === 'local' ? ' This place is only in this campaign, so the others won’t be able to open it.' : '';
+      const ok = await confirm({
+        title: locationId ? `Move ${name} here?` : `Remove ${name} from here?`,
+        message: `${name} is world canon, so this changes where they’re found in the world and every campaign that uses them.${hidden}`,
+        confirmLabel: locationId ? 'Move' : 'Remove',
+      });
+      if (!ok) return;
+    }
+    await setNPCLocation(npcId, locationId);
+  };
+
+  const addNPCAt = async (locationId: string) => {
+    const npc = await upsertNPC({ name: '', status: 'active', met_by_pcs: false, faction_ids: [], location_id: locationId });
+    markDraft(npc.id);
+    openRecord('cast', npc.id);
   };
 
   const openInCanon = (id: string) => {
@@ -204,6 +227,8 @@ export default function Locations({ openId, onOpenConsumed, onImportFromWorld }:
             onDeleted={() => setSelectedId(null)}
             onOpenLocation={setSelectedId}
             onOpenNPC={id => openRecord('cast', id)}
+            onPlaceNPC={placeNPC}
+            onAddNPC={() => addNPCAt(selected.id)}
             canon={{
               origin: originOf(selected.id),
               onOpenInCanon: () => openInCanon(selected.id),

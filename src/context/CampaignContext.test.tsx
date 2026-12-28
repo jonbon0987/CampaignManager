@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   npcsGetByCampaign: vi.fn(),
   npcsGetGlobal: vi.fn(),
   npcsUpsert: vi.fn(),
+  npcsUpdate: vi.fn(),
   linksGet: vi.fn(),
   linksSetDetails: vi.fn(),
   linksLink: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('../lib/db', () => {
     ...Object.fromEntries(names.map(n => [n, empty])),
     Campaigns: { getAll: h.campaignsGetAll, upsert: h.campaignsUpsert },
     Sessions: { getAll: h.sessionsGetAll, update: h.sessionsUpdate },
-    NPCs: { getByCampaign: h.npcsGetByCampaign, getGlobal: h.npcsGetGlobal, upsert: h.npcsUpsert, delete: vi.fn() },
+    NPCs: { getByCampaign: h.npcsGetByCampaign, getGlobal: h.npcsGetGlobal, upsert: h.npcsUpsert, update: h.npcsUpdate, delete: vi.fn() },
     CampaignNPCs: { getLinks: h.linksGet, setDetails: h.linksSetDetails, link: h.linksLink, unlink: vi.fn() },
   };
 });
@@ -156,6 +157,14 @@ describe('what a campaign knows about its NPCs', () => {
     await waitFor(() => expect(find(ctx, 'canon')).toBeTruthy());
     await act(async () => { await ctx.current.upsertNPC({ id: 'canon', name: 'Elminster' } as never); });
     expect(h.npcsUpsert.mock.calls[0][0].campaign_id).toBeNull();
+  });
+
+  it('moves an NPC by changing only where they’re found', async () => {
+    const ctx = await setup();
+    await waitFor(() => expect(find(ctx, 'canon')).toBeTruthy());
+    await act(async () => { await ctx.current.setNPCLocation('canon', 'l1'); });
+    expect(h.npcsUpdate).toHaveBeenCalledWith('canon', { location_id: 'l1' });
+    expect(h.npcsUpsert).not.toHaveBeenCalled();
   });
 
   it('saves an NPC of the campaign’s own to its own row', async () => {

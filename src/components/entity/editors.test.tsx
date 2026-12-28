@@ -257,16 +257,34 @@ describe('LocationEditor', () => {
     const onOpenNPC = vi.fn();
     render(<LocationEditor location={all[1]} scope="world" allLocations={all} npcs={npcs} onOpenNPC={onOpenNPC} save={vi.fn()} remove={vi.fn()} />);
     openTab('NPCs');
-    const chips = [...document.querySelectorAll('.cm-chip')].map(c => c.textContent);
-    expect(chips).toEqual(['❦Brenna Harbormaster', '❦Abel at Docks · deceased']);
+    expect([...document.querySelectorAll('.lk-chip')].map(c => c.textContent)).toEqual(['❦BrennaHarbormaster']);
+    expect([...document.querySelectorAll('.cm-chip')].map(c => c.textContent)).toEqual(['❦Abel at Docks · deceased']);
     fireEvent.click(screen.getByRole('button', { name: /Brenna/ }));
     expect(onOpenNPC).toHaveBeenCalledWith('b');
   });
 
-  it('says how to link someone when no NPC is found here', () => {
+  it('adds an NPC to the place, saying where they are now, and takes one off', async () => {
+    const all = [place('Port'), place('Inland')];
+    const npcs = [npc({ id: 'b', name: 'Brenna', location_id: 'Port' }), npc({ id: 'c', name: 'Corin', role: null, location_id: 'Inland' })];
+    const onPlaceNPC = vi.fn().mockResolvedValue(undefined);
+    const save = vi.fn();
+    render(<LocationEditor location={all[0]} scope="campaign" allLocations={all} npcs={npcs} onPlaceNPC={onPlaceNPC} save={save} remove={vi.fn()}
+      canon={{ origin: 'imported', onOpenInCanon: vi.fn(), onPublish: vi.fn(), onDetach: vi.fn() }} />);
+    openTab('NPCs');
+    // A locked canon place can still gain people: the link is theirs.
+    fireEvent.click(screen.getByRole('button', { name: '+ Add an NPC' }));
+    fireEvent.click(screen.getByRole('button', { name: /Corin.*now at Inland/ }));
+    expect(onPlaceNPC).toHaveBeenCalledWith('c', 'Port');
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink Brenna' }));
+    expect(onPlaceNPC).toHaveBeenLastCalledWith('b', null);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unlink Brenna' })).toBeTruthy());
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('says so when no one is found here', () => {
     render(<LocationEditor location={place('Port')} scope="world" allLocations={[]} npcs={[npc()]} save={vi.fn()} remove={vi.fn()} />);
     openTab('NPCs');
-    expect(screen.getByText(/No NPCs are linked to this place yet/)).toBeTruthy();
+    expect(screen.getByText('No one is found here yet.')).toBeTruthy();
   });
 });
 

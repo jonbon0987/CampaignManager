@@ -107,6 +107,8 @@ interface CampaignContextType {
 
   // NPCs — scope: 'campaign' creates campaign-specific, 'global' creates in global pool
   upsertNPC: (npc: Omit<NPCInsert, 'campaign_id'> & { id?: string }, scope?: 'campaign' | 'global') => Promise<NPC>;
+  /** Sets where an NPC is found (null: nowhere), leaving the rest of them as it is. */
+  setNPCLocation: (id: string, locationId: string | null) => Promise<void>;
   deleteNPC: (id: string) => Promise<void>;
   /** `details`: what this campaign already knows about them, for an NPC it's just published to canon. */
   linkNPCToCampaign: (npcId: string, details?: NpcDetails) => Promise<void>;
@@ -635,6 +637,11 @@ export function CampaignProvider({ children, campaignId, worldId }: { children: 
     const saved = await saveNPC(shared as typeof npc, 'global');
     return { ...saved, ...details };
   }, [selectedCampaignId, linkedNPCIds, npcDetails, saveNPC]);
+  const setNPCLocation = useCallback(async (id: string, locationId: string | null) => {
+    if (!selectedCampaignId) return;
+    await NPCsDB.update(id, { location_id: locationId });
+    await refreshNPCStore(selectedCampaignId);
+  }, [selectedCampaignId, refreshNPCStore]);
   const deleteNPC = npcStore.remove;
   const linkNPC = npcStore.link;
   const linkNPCToCampaign = useCallback(async (npcId: string, details?: NpcDetails) => {
@@ -935,6 +942,7 @@ export function CampaignProvider({ children, campaignId, worldId }: { children: 
       updatePC: withToast(updatePC),
       deletePC: withUndo(deletePC, 'player_characters', 'Character deleted'),
       upsertNPC: withToast(upsertNPC),
+      setNPCLocation: withToast(setNPCLocation),
       deleteNPC: withUndo(deleteNPC, 'npcs', 'NPC deleted'),
       linkNPCToCampaign: withToast(linkNPCToCampaign),
       unlinkNPCFromCampaign: withToast(unlinkNPCFromCampaign),

@@ -3,6 +3,8 @@ import { plural } from '../../lib/plural';
 import { firstNamed } from '../../lib/firstNamed';
 import { useWorld } from '../../context/WorldContext';
 import { useConfirm } from '../../context/ConfirmContext';
+import { useToast } from '../../context/ToastContext';
+import { errorMessage } from '../../lib/errors';
 import { useStatBlockPanel } from '../../context/StatBlockPanelContext';
 import { ImageThumb } from '../ui/ImageThumb';
 import { StatSheetEditor } from '../entity/StatSheetEditor';
@@ -289,7 +291,17 @@ const LOC_GLYPH: Record<string, string> = {
 const glyphForType = (t: string | null) => LOC_GLYPH[t ?? 'other'] ?? '✦';
 
 export function WorldLocationsView() {
-  const { locations, npcs, selected, setSelected, setWorldTab, createLocation, upsertWorldLocation, deleteWorldLocation } = useWorld();
+  const { locations, npcs, selected, setSelected, setWorldTab, createLocation, upsertWorldLocation, deleteWorldLocation, createNPC, upsertWorldNPC } = useWorld();
+  const toast = useToast();
+  const reported = (err: unknown) => { toast(errorMessage(err), 'error'); throw err; };
+  const openNPC = (id: string) => { setWorldTab('npcs'); setSelected('npcs', id); };
+  const addNPCAt = async (locationId: string) => {
+    const id = await createNPC();
+    if (!id) return;
+    markDraft(id);
+    await upsertWorldNPC({ id, location_id: locationId });
+    openNPC(id);
+  };
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -394,7 +406,9 @@ export function WorldLocationsView() {
           save={fields => upsertWorldLocation({ id: sel.id, ...fields })}
           remove={deleteWorldLocation}
           onOpenLocation={id => setSelected('locations', id)}
-          onOpenNPC={id => { setWorldTab('npcs'); setSelected('npcs', id); }}
+          onOpenNPC={openNPC}
+          onPlaceNPC={(id, locationId) => upsertWorldNPC({ id, location_id: locationId }).catch(reported)}
+          onAddNPC={() => addNPCAt(sel.id).catch(reported)}
         />
       ) : <EmptyDetail noun="place" />}
     />

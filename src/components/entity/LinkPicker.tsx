@@ -8,9 +8,10 @@ import { plainText } from '../../lib/sessionLifecycle';
 
 export interface LinkOption { id: string; label: string; detail?: string }
 
-function Chip({ option, glyph, onOpen, onRemove, disabled }: {
+function Chip({ option, glyph, detail, onOpen, onRemove, disabled }: {
   option: LinkOption | undefined;
   glyph: string;
+  detail?: string;
   onOpen?: () => void;
   onRemove: () => void;
   disabled?: boolean;
@@ -22,6 +23,7 @@ function Chip({ option, glyph, onOpen, onRemove, disabled }: {
       {onOpen && option
         ? <Button variant="link" className="lk-chip-name" onClick={onOpen}>{label}</Button>
         : <span className="lk-chip-name">{label}</span>}
+      {detail && <span className="cm-chip-detail">{detail}</span>}
       {!disabled && (
         // eslint-disable-next-line no-restricted-syntax -- the chip's own remove control
         <button type="button" className="lk-chip-x" onClick={onRemove} aria-label={`Unlink ${label}`} title="Unlink">
@@ -33,7 +35,7 @@ function Chip({ option, glyph, onOpen, onRemove, disabled }: {
 }
 
 /** Any number of links. */
-export function LinkList({ ids, options, onChange, onOpen, glyph, addLabel, empty, disabled }: {
+export function LinkList({ ids, options, onChange, onOpen, glyph, addLabel, empty, chipDetail, disabled }: {
   ids: string[];
   options: LinkOption[];
   onChange: (ids: string[]) => void;
@@ -42,6 +44,8 @@ export function LinkList({ ids, options, onChange, onOpen, glyph, addLabel, empt
   addLabel: string;
   /** What to say when nothing is linked yet. */
   empty?: string;
+  /** A few words after a link's name, such as an NPC's role. */
+  chipDetail?: (id: string) => string | undefined;
   disabled?: boolean;
 }) {
   const byId = new Map(options.map(o => [o.id, o]));
@@ -52,7 +56,7 @@ export function LinkList({ ids, options, onChange, onOpen, glyph, addLabel, empt
         ? (
           <div className="lk-chips">
             {ids.map(id => (
-              <Chip key={id} option={byId.get(id)} glyph={glyph} disabled={disabled}
+              <Chip key={id} option={byId.get(id)} glyph={glyph} detail={chipDetail?.(id)} disabled={disabled}
                 onOpen={onOpen ? () => onOpen(id) : undefined} onRemove={() => onChange(ids.filter(x => x !== id))} />
             ))}
           </div>

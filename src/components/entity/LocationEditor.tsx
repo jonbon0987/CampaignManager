@@ -23,6 +23,8 @@ import { ReadAloudField } from '../ui/ReadAloudBlock';
 import { useOptionalSections } from './useOptionalSections';
 import { AddSections } from './AddSections';
 import { EntityTabs, type EntityTab } from './EntityTabs';
+import { LinkList } from './LinkPicker';
+import { Button } from '../ui/Button';
 import type { EntityCanon, EntityScope } from './types';
 import type { Json, Location, NPC } from '../../lib/database.types';
 import { Input, Select } from '../ui/Input';
@@ -62,12 +64,12 @@ const OPTIONAL_LABEL: Record<Optional, string> = { map: 'Map', read: 'Read aloud
 
 type Tab = 'overview' | 'population' | 'economy' | 'religion' | 'defenses' | 'places' | 'npcs';
 
-export function LocationEditor({ location, scope, allLocations, npcs, save, remove, onDeleted, onOpenLocation, onOpenNPC, canon }: {
+export function LocationEditor({ location, scope, allLocations, npcs, save, remove, onDeleted, onOpenLocation, onOpenNPC, onPlaceNPC, onAddNPC, canon }: {
   location: Location;
   scope: EntityScope;
   /** Places in the same scope, to pick what this one is within. */
   allLocations: Location[];
-  /** NPCs in the same scope, to list who is found here. */
+  /** NPCs in the same scope, to list who is found here and add to them. */
   npcs: Pick<NPC, 'id' | 'name' | 'role' | 'status' | 'location_id'>[];
   save: (fields: LocationFields) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
@@ -75,6 +77,10 @@ export function LocationEditor({ location, scope, allLocations, npcs, save, remo
   /** Opens another place, from a pin on this one's map or its key locations. */
   onOpenLocation?: (id: string) => void;
   onOpenNPC?: (id: string) => void;
+  /** Sets where an NPC is found (null: nowhere). The link is the NPC's own Found at, so both sheets show it. */
+  onPlaceNPC?: (npcId: string, locationId: string | null) => Promise<unknown>;
+  /** Makes a new NPC who is found here, and opens them. */
+  onAddNPC?: () => Promise<unknown>;
   canon?: EntityCanon<LocationFields>;
 }) {
   const confirm = useConfirm();
@@ -96,18 +102,29 @@ export function LocationEditor({ location, scope, allLocations, npcs, save, remo
   const inside = useMemo(() => insideOf(location.id, allLocations), [location.id, allLocations]);
   // Putting a place within itself or something inside it would make a loop.
   const parentOptions = allLocations.filter(l => !inside.has(l.id)).sort((a, b) => a.name.localeCompare(b.name));
-  // Who is found here: the NPCs linked to this place first, then those in places inside it.
-  const people = useMemo(() => {
+  // Who is found here, and who is found in the places inside it.
+  const { here, inner, npcOptions } = useMemo(() => {
     const placeName = new Map(allLocations.map(l => [l.id, l.name || 'Unnamed']));
-    return npcs
-      .filter(n => n.location_id && inside.has(n.location_id))
-      .sort((a, b) => Number(b.location_id === location.id) - Number(a.location_id === location.id) || a.name.localeCompare(b.name))
-      .map(n => ({
-        id: n.id,
-        name: n.name || 'Unnamed NPC',
-        detail: [n.role, n.location_id !== location.id ? `at ${placeName.get(n.location_id!)}` : null, n.status === 'deceased' ? 'deceased' : null].filter(Boolean).join(' · '),
-      }));
+    const sorted = [...npcs].sort((a, b) => a.name.localeCompare(b.name));
+    const about = (n: typeof npcs[number], where?: string) =>
+      [n.role, where, n.status === 'deceased' ? 'deceased' : null].filter(Boolean).join(' · ') || undefined;
+    return {
+      here: sorted.filter(n => n.location_id === location.id).map(n => ({ id: n.id, detail: about(n) })),
+      inner: sorted.filter(n => n.location_id && n.location_id !== location.id && inside.has(n.location_id))
+        .map(n => ({ id: n.id, name: n.name || 'Unnamed NPC', detail: about(n, `at ${placeName.get(n.location_id!)}`) })),
+      // Says where each is now, since adding them here moves them.
+      npcOptions: sorted.map(n => ({
+        id: n.id, label: n.name || 'Unnamed NPC',
+        detail: about(n, n.location_id && n.location_id !== location.id ? `now at ${placeName.get(n.location_id) ?? 'another place'}` : undefined),
+      })),
+    };
   }, [npcs, inside, allLocations, location.id]);
+  const [placing, setPlacing] = useState(false);
+  // One at a time. The page around the editor reports a save that fails.
+  const place = async (change: () => Promise<unknown>) => {
+    setPlacing(true);
+    try { await change(); } catch { /* already reported */ } finally { setPlacing(false); }
+  };
   // The places directly inside this one, each an entry of its own.
   const within = useMemo(() => allLocations
     .filter(l => l.parent_id === location.id)
@@ -133,7 +150,7 @@ export function LocationEditor({ location, scope, allLocations, npcs, save, remo
     { key: 'religion', label: 'Religion', filled: !isEmpty(form.religion) },
     { key: 'defenses', label: 'Defenses', filled: !isEmpty(form.defenses) },
     { key: 'places', label: 'Key locations', filled: within.length > 0 || !isEmpty(form.key_locations) },
-    { key: 'npcs', label: 'NPCs', filled: people.length > 0 },
+    { key: 'npcs', label: 'NPCs', filled: here.length + inner.length > 0 },
   ];
 
   const id = (f: string) => `loc-${f}-${location.id}`;
@@ -305,23 +322,39 @@ export function LocationEditor({ location, scope, allLocations, npcs, save, remo
           </>
         )}
 
+        {/* Never locked: who is found here is kept on the NPCs, not on this place. */}
         {tab === 'npcs' && (
-          <div className="as-fl">
-            <span className="as-ll">NPCs here</span>
-            {people.length === 0 ? (
-              <p className="as-empty-note">No NPCs are linked to this place yet. Set it from an NPC’s Found at.</p>
-            ) : (
-              <div className="cm-chip-list">
-                {people.map(p => (
-                  // eslint-disable-next-line no-restricted-syntax -- a chip, styled by .cm-chip
-                  <button key={p.id} type="button" className="cm-chip" onClick={() => onOpenNPC?.(p.id)} disabled={!onOpenNPC}>
-                    <span className="cm-chip-glyph" aria-hidden>❦</span>{p.name}{' '}
-                    {p.detail && <span className="cm-chip-detail">{p.detail}</span>}
-                  </button>
-                ))}
+          <>
+            <div className="as-fl">
+              <span className="as-ll">Found here</span>
+              <LinkList ids={here.map(n => n.id)} options={npcOptions} glyph="❦" addLabel="+ Add an NPC"
+                empty="No one is found here yet." chipDetail={id => here.find(n => n.id === id)?.detail}
+                onOpen={onOpenNPC} disabled={!onPlaceNPC || placing}
+                onChange={ids => {
+                  const added = ids.find(id => !here.some(n => n.id === id));
+                  const removed = here.find(n => !ids.includes(n.id))?.id;
+                  if (added) void place(() => onPlaceNPC!(added, location.id));
+                  else if (removed) void place(() => onPlaceNPC!(removed, null));
+                }} />
+              {onAddNPC && (
+                <div><Button size="xs" variant="secondary" disabled={placing} onClick={() => void place(onAddNPC)}>+ New NPC here</Button></div>
+              )}
+            </div>
+            {inner.length > 0 && (
+              <div className="as-fl">
+                <span className="as-ll">In the places inside it</span>
+                <div className="cm-chip-list">
+                  {inner.map(p => (
+                    // eslint-disable-next-line no-restricted-syntax -- a chip, styled by .cm-chip
+                    <button key={p.id} type="button" className="cm-chip" onClick={() => onOpenNPC?.(p.id)} disabled={!onOpenNPC}>
+                      <span className="cm-chip-glyph" aria-hidden>❦</span>{p.name}{' '}
+                      {p.detail && <span className="cm-chip-detail">{p.detail}</span>}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
-          </div>
+          </>
         )}
       </EntityTabs>
     </div>
