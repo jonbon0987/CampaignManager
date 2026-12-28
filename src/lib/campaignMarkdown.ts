@@ -218,7 +218,8 @@ function cast(data: CampaignExport, names: Names, pics: Pics): string {
     md.meta([n.role, n.status, n.disposition, ...pick(names.faction, n.faction_ids), n.location_id ? `at ${names.place.get(n.location_id) ?? 'a place'}` : null,
       n.met_by_pcs ? 'met by the party' : null, canonIds.has(n.id) ? 'world canon' : null]);
     md.image(`Portrait of ${names.npc.get(n.id)}`, pics.get(n.portrait_path ?? ''));
-    md.section('Description', n.description).section('Hooks and motivations', n.hooks_motivations);
+    md.section('Description', n.description).section('Personality', n.personality).section('Ideals', n.ideals).section('Flaws', n.flaws)
+      .section('Hooks and motivations', n.hooks_motivations).section('Roleplay notes', n.roleplay_notes);
     if (!n.location_id) md.section('Where', n.location);
     if (!n.faction_ids?.length) md.section('Affiliation', n.affiliation);
     if (n.statblock_id && names.statblock.has(n.statblock_id)) md.meta([`Stat sheet: ${names.statblock.get(n.statblock_id)}`]);
@@ -246,6 +247,10 @@ function factions(data: CampaignExport, names: Names): string {
   return md.toString();
 }
 
+/** "Economics: Mining town", or plain "Economics" when the theme is missing or is all there is. */
+export const economyLabel = (l: Pick<Location, 'economy' | 'economy_theme'>) =>
+  (l.economy?.trim() && l.economy_theme?.trim() ? `Economics: ${l.economy_theme.trim()}` : 'Economics');
+
 function places(data: CampaignExport, names: Names, pics: Pics): string {
   const t = data.tables;
   const canonIds = new Set(data.canon.locations.map(l => l.id));
@@ -256,7 +261,9 @@ function places(data: CampaignExport, names: Names, pics: Pics): string {
     md.meta([l.location_type, l.region, l.population ? `population ${l.population}` : null, l.status,
       l.parent_id ? `within ${names.place.get(l.parent_id) ?? 'a place'}` : null, canonIds.has(l.id) ? 'world canon' : null]);
     md.image(`Map of ${names.place.get(l.id)}`, pics.get(l.map_path ?? ''));
-    md.section('Description', l.description).quote('Read aloud', l.read_aloud).section('History', l.history);
+    md.section('Description', l.description).quote('Read aloud', l.read_aloud).section('Population', l.population_notes)
+      .section(economyLabel(l), l.economy || l.economy_theme).section('Religion', l.religion).section('Defenses', l.defenses).section('Key locations', l.key_locations)
+      .section('History', l.history);
     md.list('Places within', all.filter(c => c.parent_id === l.id).map(c => names.place.get(c.id)!));
     md.list('People here', [...t.npcs, ...data.canon.npcs].filter(n => n.location_id === l.id).map(n => names.npc.get(n.id)!));
     history(md, t.entity_session_entries.filter(e => e.entity_type === 'location' && e.entity_id === l.id), names);

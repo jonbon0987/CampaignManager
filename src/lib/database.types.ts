@@ -227,6 +227,10 @@ export type NPC = {
   status: 'active' | 'deceased' | 'unknown';
   description: string | null;
   hooks_motivations: string | null;
+  personality: string | null;       // the sheet's tabs (migrations/0057)
+  ideals: string | null;
+  flaws: string | null;
+  roleplay_notes: string | null;
   dm_notes: string | null;
   location: string | null;          // text from before the place was a link (shown beside it)
   location_id: string | null;
@@ -249,7 +253,13 @@ export type Location = {
   region: string | null;
   location_type: string | null;      // continent | city | town | dungeon | faction_hq | landmark
   parent_id: string | null;          // self-FK — nests places into a tree (region › city › site)
-  population: string | null;
+  population: string | null;         // the number, e.g. "~12,000"
+  population_notes: string | null;   // the sheet's tabs (migrations/0057)
+  economy_theme: string | null;      // the economy in a few words, e.g. "Mining town"
+  economy: string | null;
+  religion: string | null;
+  defenses: string | null;
+  key_locations: string | null;      // spots without an entry of their own; the rest link by parent_id
   status: string | null;             // active | destroyed | unknown | compromised
   history: string | null;
   description: string | null;
@@ -432,7 +442,8 @@ export type PCTableFields = 'sheet_url' | 'passive_perception' | 'passive_insigh
 // Every other nullable column is optional too (see NullableOptional): quick-create
 // and world import save an NPC from a handful of fields.
 export type NPCInsert = NullableOptional<Omit<NPC, 'id' | 'user_id' | 'created_at' | 'updated_at'>>;
-export type LocationInsert = Omit<Location, 'id' | 'user_id' | 'created_at' | 'updated_at' | 'read_aloud' | 'map_path' | 'map_pins'> & { read_aloud?: string | null; map_path?: string | null; map_pins?: Json | null };
+type LocationExtras = 'read_aloud' | 'map_path' | 'map_pins' | 'population_notes' | 'economy_theme' | 'economy' | 'religion' | 'defenses' | 'key_locations';
+export type LocationInsert = Omit<Location, 'id' | 'user_id' | 'created_at' | 'updated_at' | LocationExtras> & Partial<Pick<Location, LocationExtras>>;
 export type FactionInsert = NullableOptional<Omit<Faction, 'id' | 'user_id' | 'created_at' | 'updated_at' | 'key_figure_ids'>> & { key_figure_ids?: string[] };
 type HookExtras = 'clock_size' | 'clock_filled' | 'clock_label' | 'npc_ids' | 'location_ids' | 'faction_ids' | 'module_id' | 'player_text';
 export type HookInsert = Omit<Hook, 'id' | 'user_id' | 'created_at' | 'updated_at' | HookExtras> & Partial<Pick<Hook, HookExtras>>;

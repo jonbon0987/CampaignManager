@@ -31,9 +31,9 @@ const PC_NUMBERS = ['level', 'max_hp', 'armor_class', 'passive_perception', 'pas
 
 const COLUMNS: Record<string, string[]> = {
   upsertSession: ['session_number', 'session_date', 'session_time', 'title', 'status', 'summary', 'combats', 'loot_rewards', 'hooks_notes', 'dm_notes', 'prep_notes', 'plan'],
-  upsertNPC: ['name', 'role', 'affiliation', 'status', 'disposition', 'description', 'hooks_motivations', 'dm_notes', 'location', 'location_id', 'first_session', 'met_by_pcs', 'faction_ids', 'statblock_id'],
+  upsertNPC: ['name', 'role', 'affiliation', 'status', 'disposition', 'description', 'personality', 'ideals', 'flaws', 'roleplay_notes', 'hooks_motivations', 'dm_notes', 'location', 'location_id', 'first_session', 'met_by_pcs', 'faction_ids', 'statblock_id'],
   upsertPC: ['character_name', 'player_name', 'race', 'class', 'background', 'story_hooks', 'key_npcs', 'key_npc_ids', 'dm_notes', 'is_active', 'faction_ids', 'statblock_id', ...PC_NUMBERS, 'sheet_url'],
-  upsertLocation: ['name', 'region', 'location_type', 'parent_id', 'population', 'status', 'history', 'description', 'read_aloud', 'dm_notes'],
+  upsertLocation: ['name', 'region', 'location_type', 'parent_id', 'population', 'population_notes', 'economy_theme', 'economy', 'religion', 'defenses', 'key_locations', 'status', 'history', 'description', 'read_aloud', 'dm_notes'],
   upsertFaction: ['name', 'faction_type', 'overview', 'key_figures', 'key_figure_ids', 'agenda', 'dm_notes'],
   upsertHook: ['title', 'category', 'description', 'state', 'last_updated_session', 'is_active', 'dm_only_notes', 'clock_size', 'clock_filled', 'clock_label', 'npc_ids', 'location_ids', 'faction_ids', 'module_id', 'player_text'],
   upsertLore: ['title', 'category', 'content', 'dm_only'],

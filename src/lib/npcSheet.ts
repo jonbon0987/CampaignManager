@@ -9,10 +9,10 @@ import type { StatSheetFields } from './statblockCompletion';
 import { parsedToMonsterForm, statblockFieldsFromForm } from './statblockCompletion';
 import { emptyMonsterForm } from './statblocks';
 import {
-  diffValues, fieldLookup, fromFormFields, parseNumber, sameName, type FieldChange,
+  diffValues, fieldLookup, fromFormFields, parseNumber, sameName, STORY, type FieldChange,
 } from './characterSheet';
 
-export type NpcSheetValues = Partial<Pick<NPC, 'name' | 'role' | 'description' | 'hooks_motivations'>>;
+export type NpcSheetValues = Partial<Pick<NPC, 'name' | 'role' | 'description' | 'personality' | 'ideals' | 'flaws' | 'hooks_motivations'>>;
 export type StatSheetValues = Partial<StatSheetFields>;
 export interface NpcSheet { npc: NpcSheetValues; statblock: StatSheetValues }
 
@@ -23,6 +23,9 @@ export const NPC_SHEET_FIELDS: { key: keyof NpcSheetValues; label: string }[] = 
   { key: 'name', label: 'Name' },
   { key: 'role', label: 'Role' },
   { key: 'description', label: 'Description' },
+  { key: 'personality', label: 'Personality' },
+  { key: 'ideals', label: 'Ideals' },
+  { key: 'flaws', label: 'Flaws' },
   { key: 'hooks_motivations', label: 'Hooks & motivations' },
 ];
 
@@ -118,11 +121,16 @@ export function npcFromFormFields(fields: Record<string, string>): NpcSheet {
     para('Backstory', first(['backstory', 'characterbackstory'])),
     para('Allies & organizations', first(['alliesorganizations', 'allies', 'factionname'])),
   ].filter(Boolean).join('\n\n');
+  const story = (label: string) => first(STORY.find(s => s.label === label)!.names) ?? undefined;
   const npc: NpcSheetValues = {
     name: pc.character_name ?? undefined,
     role: who || undefined,
     description: description || undefined,
-    hooks_motivations: pc.story_hooks ?? undefined,
+    // Three of these are tabs on the NPC's sheet; bonds go with what drives them.
+    personality: story('Personality'),
+    ideals: story('Ideals'),
+    flaws: story('Flaws'),
+    hooks_motivations: para('Bonds', story('Bonds') ?? null) ?? undefined,
   };
 
   // What they fight with.
@@ -187,7 +195,8 @@ export function cleanNpcSheet(raw: unknown): NpcSheet {
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
   const npc: NpcSheetValues = {
     name: str(obj.npc?.name), role: str(obj.npc?.role),
-    description: str(obj.npc?.description), hooks_motivations: str(obj.npc?.hooks_motivations),
+    description: str(obj.npc?.description), personality: str(obj.npc?.personality),
+    ideals: str(obj.npc?.ideals), flaws: str(obj.npc?.flaws), hooks_motivations: str(obj.npc?.hooks_motivations),
   };
   const statblock: StatSheetValues = {};
   if (obj.statblock && typeof obj.statblock === 'object') {

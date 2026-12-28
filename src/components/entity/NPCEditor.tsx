@@ -24,6 +24,9 @@ import { pictureBrief } from '../../lib/pictureGeneration';
 import { useOutsideValue } from '../../hooks/useOutsideValue';
 import { useOptionalSections } from './useOptionalSections';
 import { AddSections } from './AddSections';
+import { EntityTabs, type EntityTab } from './EntityTabs';
+import { StatBlockBody } from '../tabs/CreatureStatblocks';
+import { isStatBlockEmpty } from '../../lib/statblocks';
 import type { EntityCanon, EntityScope } from './types';
 import type { Faction, Location, NPC } from '../../lib/database.types';
 import { SingleLink, WasText } from './LinkPicker';
@@ -41,7 +44,7 @@ import type { SrdEdition, SrdMonster } from '../../lib/srd';
 /** What the editor writes back: every field it shows. */
 export type NPCFields = Pick<NPC,
   'name' | 'role' | 'affiliation' | 'status' | 'disposition' | 'description' | 'hooks_motivations'
-  | 'dm_notes' | 'location' | 'location_id' | 'first_session' | 'met_by_pcs' | 'faction_ids' | 'statblock_id' | 'portrait_path'>;
+  | 'personality' | 'ideals' | 'flaws' | 'roleplay_notes' | 'dm_notes' | 'location' | 'location_id' | 'first_session' | 'met_by_pcs' | 'faction_ids' | 'statblock_id' | 'portrait_path'>;
 
 const toFields = (npc: NPC): NPCFields => ({
   name: npc.name,
@@ -51,6 +54,10 @@ const toFields = (npc: NPC): NPCFields => ({
   disposition: npc.disposition,
   description: npc.description,
   hooks_motivations: npc.hooks_motivations,
+  personality: npc.personality ?? null,
+  ideals: npc.ideals ?? null,
+  flaws: npc.flaws ?? null,
+  roleplay_notes: npc.roleplay_notes ?? null,
   dm_notes: npc.dm_notes,
   location: npc.location,
   location_id: npc.location_id ?? null,
@@ -69,8 +76,16 @@ function saveVoice(id: string, v: VoiceData) { try { localStorage.setItem(VOICE_
 
 const isEmpty = (v: string | null | undefined) => !v?.trim();
 
-type Optional = 'hooks' | 'voice' | 'notes' | 'statblock';
-const OPTIONAL_LABEL: Record<Optional, string> = { hooks: 'Hooks & motivations', voice: 'Voice', notes: 'DM notes', statblock: 'Stat sheet' };
+type Optional = 'hooks' | 'notes';
+const OPTIONAL_LABEL: Record<Optional, string> = { hooks: 'Hooks & motivations', notes: 'DM notes' };
+
+type Tab = 'overview' | 'personality' | 'ideals' | 'flaws' | 'roleplay' | 'statblock';
+/** The tabs that are one piece of writing each. */
+const PROSE_TABS = {
+  personality: { label: 'Personality', placeholder: 'How do they come across? Temperament, habits, what they’re like to deal with…' },
+  ideals: { label: 'Ideals', placeholder: 'What do they believe in? What would they stand up for?' },
+  flaws: { label: 'Flaws', placeholder: 'What trips them up? Vices, fears, blind spots…' },
+} as const;
 
 /** What importing a character sheet onto an NPC needs: its stat sheets, and a way to save one. */
 export interface NPCSheetImport {
@@ -117,14 +132,24 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
   };
 
   useDiscardBlankDraft(npc.id, isEmpty(form.name) && isEmpty(form.role) && isEmpty(form.affiliation) && isEmpty(form.description)
+    && isEmpty(form.personality) && isEmpty(form.ideals) && isEmpty(form.flaws) && isEmpty(form.roleplay_notes)
     && isEmpty(form.hooks_motivations) && isEmpty(form.dm_notes) && isEmpty(form.location) && isEmpty(form.disposition), remove);
 
   const sections = useOptionalSections<Optional>({
     hooks: !isEmpty(form.hooks_motivations),
-    voice: Object.values(voice).some(v => !isEmpty(v)),
     notes: !isEmpty(form.dm_notes),
-    statblock: !!form.statblock_id,
   });
+
+  const [tab, setTab] = useState<Tab>('overview');
+  const tabs: EntityTab<Tab>[] = [
+    { key: 'overview', label: 'Overview' },
+    { key: 'personality', label: 'Personality', filled: !isEmpty(form.personality) },
+    { key: 'ideals', label: 'Ideals', filled: !isEmpty(form.ideals) },
+    { key: 'flaws', label: 'Flaws', filled: !isEmpty(form.flaws) },
+    { key: 'roleplay', label: 'Roleplay notes', filled: !isEmpty(form.roleplay_notes) || Object.values(voice).some(v => !isEmpty(v)) },
+    { key: 'statblock', label: 'Stat sheet', filled: !!form.statblock_id },
+  ];
+  const sheet = form.statblock_id ? sheetImport?.statblockById(form.statblock_id) : undefined;
 
   const set = <K extends keyof NPCFields>(key: K, val: NPCFields[K]) => setForm(f => ({ ...f, [key]: val }));
   // A picture the assistant put on this record shows here, and isn't saved over.
@@ -207,138 +232,165 @@ export function NPCEditor({ npc, scope, factions, locations, statblocks, save, r
           generate={() => pictureBrief({ kind: 'npc', record: { ...form, id: npc.id } })} />
       </div>
 
-      <fieldset className="as-fieldset" disabled={locked}>
-        <div className="as-meta">
-          <div className="as-mi">
-            <span className="as-ml" id={`npc-status-${npc.id}`}>Status</span>
-            <SegmentedControl aria-labelledby={`npc-status-${npc.id}`} value={form.status}
-              options={(['active', 'deceased', 'unknown'] as NPC['status'][]).map(s => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }))}
-              onChange={s => set('status', s)} />
-          </div>
-          {scope === 'world' && usedIn !== undefined && (
-            <div className="as-mi">
-              <span className="as-ml">Used in</span>
-              <span className="npc-used-in">
-                {usedIn === null ? '…' : usedIn.length === 0 ? <span className="as-hint">No campaign yet</span>
-                  : usedIn.map((c, i) => (
-                    <span key={c.id}>
-                      {i > 0 && ', '}
-                      {onOpenCampaign
-                        // eslint-disable-next-line no-restricted-syntax -- a link to the campaign, styled as text
-                        ? <button type="button" className="cm-linklike" onClick={() => onOpenCampaign(c.id)}>{c.name}</button>
-                        : c.name}
-                    </span>
-                  ))}
-              </span>
-            </div>
-          )}
-        </div>
-      </fieldset>
-
-      {/* Whether the party has met them, and how they feel about it, is each table's own, so canon's lock doesn't cover them. */}
-      {scope === 'campaign' && (
-        <div className="as-grid-2">
-          <div className="as-fl">
-            <span className="as-ll">Met by PCs</span>
-            <div>
-              {/* eslint-disable-next-line no-restricted-syntax -- an on/off toggle, styled .as-tog */}
-              <button type="button" className={`as-tog${form.met_by_pcs ? ' is-on' : ''}`} onClick={() => set('met_by_pcs', !form.met_by_pcs)}>
-                {form.met_by_pcs ? 'Yes' : 'No'}
-              </button>
-            </div>
-          </div>
-          <div className="as-fl">
-            <label className="as-ll" htmlFor={`npc-disp-${npc.id}`}>Toward the party</label>
-              <Input look="inline" id={`npc-disp-${npc.id}`} value={form.disposition ?? ''} onChange={e => set('disposition', e.target.value || null)} placeholder="Wary, friendly, owes them a favor…" maxLength={limitFor('npcs', 'disposition')} />
-          </div>
-        </div>
-      )}
-
-      <fieldset className="as-fieldset" disabled={locked}>
-        <div className="as-grid-2">
-          <div className="as-fl">
-            <span className="as-ll">Found at</span>
-            <SingleLink id={form.location_id} glyph="✦" placeholder="+ Link a place"
-              options={locations.filter(l => l.name).map(l => ({ id: l.id, label: l.name, detail: l.region ?? undefined }))}
-              onChange={id => set('location_id', id)} onOpen={onOpenLocation} disabled={locked} />
-            <WasText text={form.location} onClear={() => set('location', null)} disabled={locked} />
-          </div>
-          {scope === 'campaign' && (
-            <div className="as-fl">
-              <label className="as-ll" htmlFor={`npc-first-${npc.id}`}>First session #</label>
-              <Input look="inline" id={`npc-first-${npc.id}`} type="number" min={minFor('npcs', 'first_session')} max={maxFor('npcs', 'first_session')}
-                value={form.first_session ?? ''} onChange={e => set('first_session', e.target.value ? parseInt(e.target.value, 10) : null)} placeholder="e.g. 3" />
-            </div>
-          )}
-        </div>
-
-        <div className="as-fl">
-          <label className="as-ll">Description</label>
-          <SlashField value={form.description ?? ''} onChange={v => set('description', v || null)} placeholder="Physical appearance, personality, quirks…" minHeight="120px" maxLength={limitFor('npcs', 'description')} readOnly={locked} />
-        </div>
-
-        <div className="as-fl">
-          <label className="as-ll">Factions</label>
-          <FactionPillSelector selectedIds={form.faction_ids} onChange={ids => set('faction_ids', ids)} factions={factions} />
-          <WasText text={form.affiliation} onClear={() => set('affiliation', null)} disabled={locked} />
-        </div>
-
-        {sections.shown('hooks') && (
-          <div className="as-fl">
-            <label className="as-ll">Hooks &amp; motivations</label>
-            <SlashField value={form.hooks_motivations ?? ''} onChange={v => set('hooks_motivations', v || null)} placeholder="What drives this NPC? What plot hooks do they offer?" minHeight="96px" maxLength={limitFor('npcs', 'hooks_motivations')} readOnly={locked} />
-          </div>
-        )}
-
-        {sections.shown('voice') && (
-          <div className="as-fl">
-            <label className="as-ll">Voice</label>
-            <div className="as-grid-2">
-              {([
-                ['accent', 'Accent & delivery', 'e.g. Gravelly baritone, speaks slowly'],
-                ['patterns', 'Speech patterns', 'e.g. Never finishes sentences'],
-                ['phrase', 'Signature phrase', 'e.g. "The gods have long ears…"'],
-                ['tics', 'Personality tics', 'e.g. Drums fingers, avoids eye contact'],
-              ] as const).map(([key, label, ph]) => (
-                <div key={key} className="as-fl">
-                  <label className="as-ll" htmlFor={`npc-voice-${key}-${npc.id}`}>{label}</label>
-                  <Input look="inline" id={`npc-voice-${key}-${npc.id}`} value={voice[key] ?? ''} onChange={e => setVoiceField(key, e.target.value)} placeholder={ph} />
+      <EntityTabs label="NPC sheet" tabs={tabs} active={tab} onChange={setTab}>
+        {tab === 'overview' && (
+          <>
+            <fieldset className="as-fieldset" disabled={locked}>
+              <div className="as-meta">
+                <div className="as-mi">
+                  <span className="as-ml" id={`npc-status-${npc.id}`}>Status</span>
+                  <SegmentedControl aria-labelledby={`npc-status-${npc.id}`} value={form.status}
+                    options={(['active', 'deceased', 'unknown'] as NPC['status'][]).map(s => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }))}
+                    onChange={s => set('status', s)} />
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
+                {scope === 'world' && usedIn !== undefined && (
+                  <div className="as-mi">
+                    <span className="as-ml">Used in</span>
+                    <span className="npc-used-in">
+                      {usedIn === null ? '…' : usedIn.length === 0 ? <span className="as-hint">No campaign yet</span>
+                        : usedIn.map((c, i) => (
+                          <span key={c.id}>
+                            {i > 0 && ', '}
+                            {onOpenCampaign
+                              // eslint-disable-next-line no-restricted-syntax -- a link to the campaign, styled as text
+                              ? <button type="button" className="cm-linklike" onClick={() => onOpenCampaign(c.id)}>{c.name}</button>
+                              : c.name}
+                          </span>
+                        ))}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </fieldset>
 
-        {sections.shown('notes') && (
-          <div className="as-fl">
-            <label className="as-ll">DM notes</label>
-            <SlashField value={form.dm_notes ?? ''} onChange={v => set('dm_notes', v || null)} placeholder="Private notes, secrets, plans…" minHeight="96px" maxLength={limitFor('npcs', 'dm_notes')} readOnly={locked} />
-          </div>
-        )}
+            {/* Whether the party has met them, and how they feel about it, is each table's own, so canon's lock doesn't cover them. */}
+            {scope === 'campaign' && (
+              <div className="as-grid-2">
+                <div className="as-fl">
+                  <span className="as-ll">Met by PCs</span>
+                  <div>
+                    {/* eslint-disable-next-line no-restricted-syntax -- an on/off toggle, styled .as-tog */}
+                    <button type="button" className={`as-tog${form.met_by_pcs ? ' is-on' : ''}`} onClick={() => set('met_by_pcs', !form.met_by_pcs)}>
+                      {form.met_by_pcs ? 'Yes' : 'No'}
+                    </button>
+                  </div>
+                </div>
+                <div className="as-fl">
+                  <label className="as-ll" htmlFor={`npc-disp-${npc.id}`}>Toward the party</label>
+                  <Input look="inline" id={`npc-disp-${npc.id}`} value={form.disposition ?? ''} onChange={e => set('disposition', e.target.value || null)} placeholder="Wary, friendly, owes them a favor…" maxLength={limitFor('npcs', 'disposition')} />
+                </div>
+              </div>
+            )}
 
-        {sections.shown('statblock') && (
-          <div className="as-fl">
-            <label className="as-ll">Stat sheet</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <SearchableSelect value={form.statblock_id} onChange={id => set('statblock_id', id)}
-                options={statblocks.map(m => ({ id: m.id, label: m.name }))} placeholder="Select stat sheet…" searchPlaceholder="Search stat sheets…" />
-              {form.statblock_id && onOpenStatBlock && (
-                <Button variant="primary" size="xs" onClick={() => onOpenStatBlock(form.statblock_id!)}>View</Button>
+            <fieldset className="as-fieldset" disabled={locked}>
+              <div className="as-grid-2">
+                <div className="as-fl">
+                  <span className="as-ll">Found at</span>
+                  <SingleLink id={form.location_id} glyph="✦" placeholder="+ Link a place"
+                    options={locations.filter(l => l.name).map(l => ({ id: l.id, label: l.name, detail: l.region ?? undefined }))}
+                    onChange={id => set('location_id', id)} onOpen={onOpenLocation} disabled={locked} />
+                  <WasText text={form.location} onClear={() => set('location', null)} disabled={locked} />
+                </div>
+                {scope === 'campaign' && (
+                  <div className="as-fl">
+                    <label className="as-ll" htmlFor={`npc-first-${npc.id}`}>First session #</label>
+                    <Input look="inline" id={`npc-first-${npc.id}`} type="number" min={minFor('npcs', 'first_session')} max={maxFor('npcs', 'first_session')}
+                      value={form.first_session ?? ''} onChange={e => set('first_session', e.target.value ? parseInt(e.target.value, 10) : null)} placeholder="e.g. 3" />
+                  </div>
+                )}
+              </div>
+
+              <div className="as-fl">
+                <label className="as-ll">Description</label>
+                <SlashField value={form.description ?? ''} onChange={v => set('description', v || null)} placeholder="Who they are, and what they look like…" minHeight="120px" maxLength={limitFor('npcs', 'description')} readOnly={locked} />
+              </div>
+
+              <div className="as-fl">
+                <label className="as-ll">Factions</label>
+                <FactionPillSelector selectedIds={form.faction_ids} onChange={ids => set('faction_ids', ids)} factions={factions} />
+                <WasText text={form.affiliation} onClear={() => set('affiliation', null)} disabled={locked} />
+              </div>
+
+              {sections.shown('hooks') && (
+                <div className="as-fl">
+                  <label className="as-ll">Hooks &amp; motivations</label>
+                  <SlashField value={form.hooks_motivations ?? ''} onChange={v => set('hooks_motivations', v || null)} placeholder="What drives this NPC? What plot hooks do they offer?" minHeight="96px" maxLength={limitFor('npcs', 'hooks_motivations')} readOnly={locked} />
+                </div>
               )}
-              {copySrd && <Button variant="ghost" size="xs" onClick={() => setSrdOpen(true)}>From the SRD…</Button>}
-            </div>
+
+              {sections.shown('notes') && (
+                <div className="as-fl">
+                  <label className="as-ll">DM notes</label>
+                  <SlashField value={form.dm_notes ?? ''} onChange={v => set('dm_notes', v || null)} placeholder="Private notes, secrets, plans…" minHeight="96px" maxLength={limitFor('npcs', 'dm_notes')} readOnly={locked} />
+                </div>
+              )}
+
+              <AddSections hidden={sections.hidden} labels={OPTIONAL_LABEL} onAdd={sections.add} disabled={locked} />
+            </fieldset>
+
+            {scope === 'campaign' && (
+              <div className="as-fl">
+                <label className="as-ll">Session history</label>
+                <SessionHistory entityType="npc" entityId={npc.id} />
+              </div>
+            )}
+          </>
+        )}
+
+        {(tab === 'personality' || tab === 'ideals' || tab === 'flaws') && (
+          <div className="as-fl">
+            <span className="as-ll">{PROSE_TABS[tab].label}</span>
+            <SlashField key={tab} value={form[tab] ?? ''} onChange={v => set(tab, v || null)} placeholder={PROSE_TABS[tab].placeholder} minHeight="160px" maxLength={limitFor('npcs', tab)} readOnly={locked} />
           </div>
         )}
 
-        <AddSections hidden={sections.hidden} labels={OPTIONAL_LABEL} onAdd={sections.add} disabled={locked} />
-      </fieldset>
+        {tab === 'roleplay' && (
+          <fieldset className="as-fieldset" disabled={locked}>
+            <div className="as-fl">
+              <span className="as-ll">Roleplay notes</span>
+              <SlashField value={form.roleplay_notes ?? ''} onChange={v => set('roleplay_notes', v || null)} placeholder="How to play them: how they greet the party, what they say, what they hold back…" minHeight="160px" maxLength={limitFor('npcs', 'roleplay_notes')} readOnly={locked} />
+            </div>
+            <div className="as-fl">
+              <label className="as-ll">Voice</label>
+              <div className="as-grid-2">
+                {([
+                  ['accent', 'Accent & delivery', 'e.g. Gravelly baritone, speaks slowly'],
+                  ['patterns', 'Speech patterns', 'e.g. Never finishes sentences'],
+                  ['phrase', 'Signature phrase', 'e.g. "The gods have long ears…"'],
+                  ['tics', 'Personality tics', 'e.g. Drums fingers, avoids eye contact'],
+                ] as const).map(([key, label, ph]) => (
+                  <div key={key} className="as-fl">
+                    <label className="as-ll" htmlFor={`npc-voice-${key}-${npc.id}`}>{label}</label>
+                    <Input look="inline" id={`npc-voice-${key}-${npc.id}`} value={voice[key] ?? ''} onChange={e => setVoiceField(key, e.target.value)} placeholder={ph} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </fieldset>
+        )}
 
-      {scope === 'campaign' && (
-        <div className="as-fl">
-          <label className="as-ll">Session history</label>
-          <SessionHistory entityType="npc" entityId={npc.id} />
-        </div>
-      )}
+        {tab === 'statblock' && (
+          <>
+            <fieldset className="as-fieldset" disabled={locked}>
+              <div className="as-fl">
+                <label className="as-ll">Stat sheet</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <SearchableSelect value={form.statblock_id} onChange={id => set('statblock_id', id)}
+                    options={statblocks.map(m => ({ id: m.id, label: m.name }))} placeholder="Select stat sheet…" searchPlaceholder="Search stat sheets…" />
+                  {form.statblock_id && onOpenStatBlock && (
+                    <Button variant="primary" size="xs" onClick={() => onOpenStatBlock(form.statblock_id!)}>View</Button>
+                  )}
+                  {copySrd && <Button variant="ghost" size="xs" onClick={() => setSrdOpen(true)}>From the SRD…</Button>}
+                </div>
+              </div>
+            </fieldset>
+            {/* Outside the lock: its rolls change nothing here. */}
+            {sheet && (isStatBlockEmpty(sheet)
+              ? <p className="as-empty-note">No content for this stat sheet yet.</p>
+              : <StatBlockBody m={sheet} />)}
+          </>
+        )}
+      </EntityTabs>
 
       {/* Outside the canon lock's fieldset, which would disable the dialog's own buttons. */}
       {copySrd && (

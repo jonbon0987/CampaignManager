@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { PRESETS } from './calendar';
-import { exportJson, markdownFiles, picturePaths, slug, type CampaignExport, type ExportTables } from './campaignMarkdown';
+import { economyLabel, exportJson, markdownFiles, picturePaths, slug, type CampaignExport, type ExportTables } from './campaignMarkdown';
 
 const row = <T>(over: Record<string, unknown>) => ({ user_id: 'u', created_at: '', updated_at: '', ...over }) as T;
 
@@ -73,6 +73,14 @@ function fixture(): CampaignExport {
     },
   };
 }
+
+describe('economyLabel', () => {
+  it('names the theme only when there’s writing to go under it', () => {
+    expect(economyLabel({ economy: 'Silver.', economy_theme: 'Mining town' })).toBe('Economics: Mining town');
+    expect(economyLabel({ economy: null, economy_theme: 'Mining town' })).toBe('Economics');
+    expect(economyLabel({ economy: 'Silver.', economy_theme: null })).toBe('Economics');
+  });
+});
 
 describe('slug', () => {
   it('makes file-safe names', () => {

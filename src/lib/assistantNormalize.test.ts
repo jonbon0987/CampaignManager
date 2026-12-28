@@ -14,6 +14,13 @@ describe('normalizeAssistantPayload', () => {
     expect(normalizeAssistantPayload('upsertNPC', payload)).toEqual(payload);
   });
 
+  it('keeps the fields behind the NPC and location tabs', () => {
+    const who = { name: 'Vell', personality: 'Dry.', ideals: 'Order.', flaws: 'Greed.', roleplay_notes: 'Whispers.' };
+    expect(normalizeAssistantPayload('upsertNPC', who)).toEqual(who);
+    const where = { name: 'Port', population_notes: 'Dwarves.', economy_theme: 'Free port', economy: 'Salt.', religion: 'The Deep.', defenses: 'A chain.', key_locations: 'The well.' };
+    expect(normalizeAssistantPayload('upsertLocation', where)).toEqual(where);
+  });
+
   it('lowercases a valid-but-miscased NPC status', () => {
     expect(normalizeAssistantPayload('upsertNPC', { name: 'Kutter', status: 'Active' }))
       .toEqual({ name: 'Kutter', status: 'active' });

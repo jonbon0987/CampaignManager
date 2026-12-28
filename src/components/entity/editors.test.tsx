@@ -33,6 +33,8 @@ const pc = (over: Partial<PlayerCharacter> = {}) => ({
 }) as PlayerCharacter;
 const place = (id: string, parent_id: string | null = null) => ({ id, name: id, parent_id, region: null, location_type: 'town', population: null, status: null, description: null, history: null, dm_notes: null }) as Location;
 
+const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
+
 beforeEach(() => { h.confirm.mockReset().mockResolvedValue(true); });
 
 describe('NPCEditor', () => {
@@ -66,6 +68,7 @@ describe('NPCEditor', () => {
     const sheets = [{ id: 'sb-old', name: 'Thug' }, { id: 'sb-new', name: 'Brenna' }];
     render(<NPCEditor npc={npc({ statblock_id: 'sb-old' })} scope="campaign" factions={[]} locations={[]} statblocks={sheets} save={save} remove={vi.fn()}
       sheetImport={{ statblockById: () => undefined, saveStatblock: vi.fn(), copySrd }} />);
+    openTab('Stat sheet');
     fireEvent.click(screen.getByRole('button', { name: 'From the SRD…' }));
     fireEvent.change(await screen.findByLabelText('Search creatures'), { target: { value: 'bandit captain' } });
     expect(await screen.findByText(/Copies Bandit Captain in as Brenna’s stat sheet, in place of Thug/)).toBeTruthy();
@@ -76,7 +79,53 @@ describe('NPCEditor', () => {
 
   it('offers no SRD sheet where there’s no way to save one', () => {
     render(<NPCEditor npc={npc({ statblock_id: 'sb-old' })} scope="world" factions={[]} locations={[]} statblocks={[]} save={vi.fn()} remove={vi.fn()} />);
+    openTab('Stat sheet');
     expect(screen.queryByRole('button', { name: 'From the SRD…' })).toBeNull();
+  });
+
+  it('gives personality, ideals, flaws and roleplay notes a tab each, and saves all of them', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<NPCEditor npc={npc()} scope="world" factions={[]} locations={[]} statblocks={[]} save={save} remove={vi.fn()} />);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Overview', 'Personality', 'Ideals', 'Flaws', 'Roleplay notes', 'Stat sheet']);
+    for (const name of ['Personality', 'Ideals', 'Flaws', 'Roleplay notes']) {
+      openTab(name);
+      const box = screen.getByLabelText('rich text') as HTMLTextAreaElement;
+      expect(box.value).toBe('');
+      fireEvent.change(box, { target: { value: `Her ${name}` } });
+    }
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      personality: 'Her Personality', ideals: 'Her Ideals', flaws: 'Her Flaws', roleplay_notes: 'Her Roleplay notes', description: 'Tall.',
+    })), { timeout: 2000 });
+  });
+
+  it('moves between tabs with the arrow keys and marks the ones with something in them', () => {
+    render(<NPCEditor npc={npc({ ideals: 'Order.' })} scope="world" factions={[]} locations={[]} statblocks={[]} save={vi.fn()} remove={vi.fn()} />);
+    const marked = screen.getAllByRole('tab').filter(t => t.querySelector('.ent-tab-dot')).map(t => t.textContent);
+    expect(marked).toEqual(['Ideals']);
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Stat sheet');
+    expect(document.activeElement?.textContent).toBe('Stat sheet');
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'Home' });
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Overview');
+  });
+
+  it('keeps the tabs open to read, but not to write, when canon is locked', () => {
+    render(<NPCEditor npc={npc({ flaws: 'Greedy.' })} scope="campaign" factions={[]} locations={[]} statblocks={[]} save={vi.fn()} remove={vi.fn()}
+      canon={{ origin: 'imported', onOpenInCanon: vi.fn(), onPublish: vi.fn(), onDetach: vi.fn() }} />);
+    openTab('Flaws');
+    const box = screen.getByLabelText('rich text') as HTMLTextAreaElement;
+    expect(box.value).toBe('Greedy.');
+    expect(box.readOnly).toBe(true);
+  });
+
+  it('shows the linked stat sheet in its tab', () => {
+    const sheet = { id: 'sb1', name: 'Thug', armor_class: 11, hit_points: 32, content: '### Actions\n**Mace.** +4 to hit.' } as MonsterStatblock;
+    render(<NPCEditor npc={npc({ statblock_id: 'sb1' })} scope="campaign" factions={[]} locations={[]} statblocks={[{ id: 'sb1', name: 'Thug' }]} save={vi.fn()} remove={vi.fn()}
+      sheetImport={{ statblockById: id => (id === 'sb1' ? sheet : undefined), saveStatblock: vi.fn() }} />);
+    expect(screen.queryByText('32')).toBeNull();
+    openTab('Stat sheet');
+    expect(screen.getByText('32')).toBeTruthy();
+    expect(screen.getByText(/Mace/)).toBeTruthy();
   });
 
   it('says which campaigns use a canon NPC', () => {
@@ -207,6 +256,7 @@ describe('LocationEditor', () => {
     ];
     const onOpenNPC = vi.fn();
     render(<LocationEditor location={all[1]} scope="world" allLocations={all} npcs={npcs} onOpenNPC={onOpenNPC} save={vi.fn()} remove={vi.fn()} />);
+    openTab('NPCs');
     const chips = [...document.querySelectorAll('.cm-chip')].map(c => c.textContent);
     expect(chips).toEqual(['❦Brenna Harbormaster', '❦Abel at Docks · deceased']);
     fireEvent.click(screen.getByRole('button', { name: /Brenna/ }));
@@ -215,7 +265,38 @@ describe('LocationEditor', () => {
 
   it('says how to link someone when no NPC is found here', () => {
     render(<LocationEditor location={place('Port')} scope="world" allLocations={[]} npcs={[npc()]} save={vi.fn()} remove={vi.fn()} />);
+    openTab('NPCs');
     expect(screen.getByText(/No NPCs are linked to this place yet/)).toBeTruthy();
+  });
+});
+
+describe('LocationEditor tabs', () => {
+  it('saves each tab’s writing in its own field', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<LocationEditor location={place('Port')} scope="world" allLocations={[]} npcs={[]} save={save} remove={vi.fn()} />);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Overview', 'Population', 'Economics', 'Religion', 'Defenses', 'Key locations', 'NPCs']);
+    for (const name of ['Population', 'Economics', 'Religion', 'Defenses', 'Key locations']) {
+      openTab(name);
+      fireEvent.change(screen.getByLabelText('rich text'), { target: { value: `Its ${name}` } });
+    }
+    openTab('Population');
+    fireEvent.change(screen.getByLabelText('Population', { selector: 'input' }), { target: { value: '900' } });
+    openTab('Economics');
+    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'Free port' } });
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      population: '900', population_notes: 'Its Population', economy_theme: 'Free port', economy: 'Its Economics',
+      religion: 'Its Religion', defenses: 'Its Defenses', key_locations: 'Its Key locations',
+    })), { timeout: 2000 });
+  });
+
+  it('lists the places directly inside it under Key locations, and opens them', () => {
+    const all = [place('Coast'), place('Port', 'Coast'), place('Docks', 'Port')];
+    const onOpenLocation = vi.fn();
+    render(<LocationEditor location={all[0]} scope="world" allLocations={all} npcs={[]} onOpenLocation={onOpenLocation} save={vi.fn()} remove={vi.fn()} />);
+    openTab('Key locations');
+    expect([...document.querySelectorAll('.cm-chip')].map(c => c.textContent)).toEqual(['✦Port Town']);
+    fireEvent.click(screen.getByRole('button', { name: /Port/ }));
+    expect(onOpenLocation).toHaveBeenCalledWith('Port');
   });
 });
 

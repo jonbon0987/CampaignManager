@@ -2140,6 +2140,12 @@ button.cm-tree-caret.is-btn:hover { color: var(--ink); }
 .cm-subtab { padding: 12px 20px; background: transparent; border: none; cursor: pointer; font-family: var(--serif); font-size: var(--fs-md); color: var(--ink-3); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .12s, border-color .12s; white-space: nowrap; }
 .cm-subtab:hover { color: var(--ink); }
 .cm-subtab.is-active { color: var(--gold); border-bottom-color: var(--gold); }
+/* An NPC's or a place's sheet: up to seven tabs, wrapping where the pane is narrow. */
+.cm-subtabs.ent-tabs { flex-wrap: wrap; margin: 12px 0 20px; }
+.ent-tabs .cm-subtab { position: relative; padding: 8px 12px; font-size: var(--fs-sm); }
+.ent-tabpanel .as-meta { margin-bottom: 16px; }
+/* Out of the flow, so a tab doesn't widen (and the row rewrap) as you type. */
+.ent-tab-dot { position: absolute; top: calc(50% - 2px); right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
 
 /* ═══ Autosave Editing — shared styles ═══ */
 
