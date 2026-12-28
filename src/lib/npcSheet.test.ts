@@ -24,7 +24,8 @@ describe('npcFromFormFields', () => {
       name: 'Mara Vell',
       role: 'Half-Elf Rogue 5',
       description: '**Appearance.** Sharp-eyed, scarred hands.\n\n**Backstory.** Ran with the Black Sails.\n\n**Allies & organizations.** The Black Sails',
-      hooks_motivations: '**Personality.** Always has a way out.\n\n**Flaws.** Can’t resist a mark.',
+      personality: 'Always has a way out.',
+      flaws: 'Can’t resist a mark.',
     });
     expect(statblock).toEqual({
       name: 'Mara Vell', creature_type: 'humanoid', armor_class: 15, hit_points: 33, hit_dice: '5d8+5', speed: '30 ft.',
@@ -36,6 +37,12 @@ describe('npcFromFormFields', () => {
       content: 'Medium humanoid (Half-Elf)\n\nHalf-Elf Rogue 5. Proficiency bonus +3.\n\nActions\nRapier. +7 to hit, 1d8+4 Piercing. Finesse.\nShortbow. +7 to hit, 1d6+4 Piercing.',
     });
     expect(npcReadEnough(npcFromFormFields(DDB))).toBe(true);
+  });
+
+  it('puts bonds with what drives them, and ideals on their own', () => {
+    const { npc } = npcFromFormFields({ ...DDB, Ideals: 'Freedom.', Bonds: 'Her old crew.' });
+    expect(npc.ideals).toBe('Freedom.');
+    expect(npc.hooks_motivations).toBe('**Bonds.** Her old crew.');
   });
 
   it('needs a name and some numbers', () => {
@@ -67,12 +74,12 @@ describe('matching, changes and saving', () => {
 
   it('groups the changes to the NPC and to its stat sheet, and patches each group', () => {
     const changes = npcSheetChanges(sheet, { name: 'Mara Vell', role: 'Smuggler' }, { name: 'Mara Vell', armor_class: 15, hit_points: 20 });
-    expect(changes.filter(c => c.group === NPC_GROUP).map(c => c.key)).toEqual(['role', 'description', 'hooks_motivations']);
+    expect(changes.filter(c => c.group === NPC_GROUP).map(c => c.key)).toEqual(['role', 'description', 'personality', 'flaws']);
     const sb = changes.filter(c => c.group === STATBLOCK_GROUP);
     expect(sb.map(c => c.key)).not.toContain('armor_class');
     expect(sb.find(c => c.key === 'hit_points')).toMatchObject({ current: 20, next: 33 });
     sb.find(c => c.key === 'content')!.apply = false;
-    expect(patchFrom(changes, NPC_GROUP)).toEqual({ role: 'Half-Elf Rogue 5', description: sheet.npc.description, hooks_motivations: sheet.npc.hooks_motivations });
+    expect(patchFrom(changes, NPC_GROUP)).toEqual({ role: 'Half-Elf Rogue 5', description: sheet.npc.description, personality: sheet.npc.personality, flaws: sheet.npc.flaws });
     expect(patchFrom(changes, STATBLOCK_GROUP)).not.toHaveProperty('content');
   });
 
@@ -81,7 +88,7 @@ describe('matching, changes and saving', () => {
     expect(changes.find(c => c.key === 'description')?.apply).toBe(false);
     expect(changes.find(c => c.key === 'content')?.apply).toBe(false);
     expect(changes.find(c => c.key === 'role')?.apply).toBe(true);
-    expect(changes.find(c => c.key === 'hooks_motivations')?.apply).toBe(true);
+    expect(changes.find(c => c.key === 'personality')?.apply).toBe(true);
   });
 
   it('writes the whole stat sheet, keeping what isn’t changed', () => {

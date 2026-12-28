@@ -62,7 +62,7 @@ const ALIASES: Record<Exclude<SheetField, 'class' | 'level' | 'story_hooks'>, st
 const CLASS_LEVEL = ['classlevel', 'classandlevel', 'classlevels'];
 const CLASS_ONLY = ['class', 'classes'];
 const LEVEL_ONLY = ['level', 'characterlevel', 'totallevel'];
-const STORY = [
+export const STORY = [
   { label: 'Personality', names: ['personalitytraits', 'personality'] },
   { label: 'Ideals', names: ['ideals'] },
   { label: 'Bonds', names: ['bonds'] },
@@ -196,7 +196,7 @@ export interface FieldChange {
   apply: boolean;
 }
 
-const LONG_TEXT = new Set(['story_hooks', 'description', 'hooks_motivations', 'content']);
+const LONG_TEXT = new Set(['story_hooks', 'description', 'personality', 'ideals', 'flaws', 'hooks_motivations', 'content']);
 
 /**
  * What importing `values` would change on `current` (or on a new record, with

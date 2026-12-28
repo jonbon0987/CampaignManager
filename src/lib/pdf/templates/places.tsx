@@ -2,6 +2,7 @@
 // Places are grouped under the place they sit within.
 
 import type { Location } from '../../database.types';
+import { economyLabel } from '../../campaignMarkdown';
 import { anchor } from '../context';
 import { Bullets, DmNotes, Entry, Facts, Field, Figure, ReadAloud } from '../primitives';
 import { allNpcs } from './cast';
@@ -21,6 +22,11 @@ export function PlaceEntry({ ctx, place: l, brief = false, level = 2 }: { ctx: P
       <Figure ctx={ctx} picture={pictureOf(ctx, l.map_path)} caption={`Map of ${names.place.get(l.id)}`} maxHeight={brief ? 240 : 340} />
       <ReadAloud ctx={ctx} md={l.read_aloud} />
       <Field ctx={ctx} label="Description" md={l.description} />
+      <Field ctx={ctx} label="Population" md={l.population_notes} />
+      <Field ctx={ctx} label={economyLabel(l)} md={l.economy || l.economy_theme} />
+      <Field ctx={ctx} label="Religion" md={l.religion} />
+      <Field ctx={ctx} label="Defenses" md={l.defenses} />
+      <Field ctx={ctx} label="Key locations" md={l.key_locations} />
       {!brief && <Field ctx={ctx} label="History" md={l.history} />}
       <Facts ctx={ctx} label="People here" items={allNpcs(ctx).filter(n => n.location_id === l.id).map(n => names.npc.get(n.id)!)} />
       {!brief && <Facts ctx={ctx} label="Places within" items={allPlaces(ctx).filter(c => c.parent_id === l.id).map(c => names.place.get(c.id)!)} />}

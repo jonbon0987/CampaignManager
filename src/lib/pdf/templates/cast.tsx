@@ -21,7 +21,11 @@ export function NpcEntry({ ctx, npc, brief = false, level = 2 }: { ctx: PdfCtx; 
       <Facts ctx={ctx} label="Factions" items={npc.faction_ids?.length ? pick(names.faction, npc.faction_ids) : npc.affiliation ? [npc.affiliation] : []} />
       <Facts ctx={ctx} label="Stat sheet" items={pick(names.statblock, [npc.statblock_id])} />
       <Field ctx={ctx} label="Description" md={npc.description} />
+      <Field ctx={ctx} label="Personality" md={npc.personality} />
+      <Field ctx={ctx} label="Ideals" md={npc.ideals} />
+      <Field ctx={ctx} label="Flaws" md={npc.flaws} />
       <Field ctx={ctx} label="Hooks and motivations" md={npc.hooks_motivations} />
+      <Field ctx={ctx} label="Roleplay notes" md={npc.roleplay_notes} />
       {!brief && <Bullets ctx={ctx} label="History" items={historyLines(ctx, 'npc', npc.id)} />}
       <DmNotes ctx={ctx} md={npc.dm_notes} />
     </Entry>
